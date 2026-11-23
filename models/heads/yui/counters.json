@@ -1,0 +1,21 @@
+{
+  "cycle": {
+    "ok": 1,
+    "ng": 5
+  },
+  "scenes": {
+    "ert": {
+      "ok": 1,
+      "ng": 5
+    }
+  },
+  "areas": {
+    "ert/yuj": {
+      "ok": 1,
+      "ng": 5
+    }
+  },
+  "recheck": {
+    "still_ng": 5
+  }
+}

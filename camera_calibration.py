@@ -311,6 +311,41 @@ class CamInfo:
     index: int = 0
 
 
+def _basler_discover():
+    """Basler cameras (basler_cam.py + pypylon).  None when pypylon is
+    not installed."""
+    try:
+        import basler_cam
+        return basler_cam.discover()
+    except Exception as e:
+        print(f"[camera setup] Basler support not loaded: {e}")
+        return []
+
+
+def _basler_ip_setup(owner, after=None):
+    """Close the program's Basler cameras, open the Basler IP setup
+    window (basler_cam.py), then scan again."""
+    try:
+        import basler_cam
+    except Exception as e:
+        QMessageBox.warning(owner, "Basler IP setup",
+                            f"Basler support not loaded: {e}")
+        return
+    for cid in [c for c in list(getattr(owner, "cams", {}))
+                if str(c).startswith("basler:")]:
+        row = getattr(owner, "rows", {}).get(cid)
+        if row is not None:
+            row.chk.setChecked(False)
+    if hasattr(owner, "_close_cards"):
+        owner._close_cards()
+    for cam in [c for c in list(_POOL.values())
+                if c.info.kind == "basler"]:
+        pool_close(cam)
+    basler_cam.ip_setup_dialog(owner)
+    if after is not None:
+        after()
+
+
 def discover(include_usb=True, skip_usb=()):
     found = []
     if HAS_MV:
@@ -323,11 +358,12 @@ def discover(include_usb=True, skip_usb=()):
                                      f"SN {sn}", d, i))
         except Exception as e:
             print(f"[camera setup] MindVision scan failed: {e}")
+    found.extend(_basler_discover())
     # A camera that is already open (kept in the pool) is NOT listed again by
     # the MindVision scan ("user control fd open failed"), so add it back
     ids = {i.id for i in found}
     for cam in list(_POOL.values()):
-        if cam.info.id not in ids and cam.info.kind == "mv":
+        if cam.info.id not in ids and cam.info.kind in ("mv", "basler"):
             found.append(cam.info)
     if include_usb:
         try:
@@ -1246,6 +1282,9 @@ atexit.register(close_all)
 
 
 def make_camera(info):
+    if info.kind == "basler":
+        from basler_cam import BaslerCam
+        return BaslerCam(info)
     return {"mv": MVCam, "usb": UsbCam, "demo": DemoCam}[info.kind](info)
 
 
@@ -1722,6 +1761,11 @@ class CalibrationPanel(QWidget):
         top.addWidget(b)
         b = QPushButton("Refresh" if self.model else "Scan again")
         b.clicked.connect(self.rescan)
+        top.addWidget(b)
+        b = QPushButton("Basler IP setup")
+        b.setToolTip("Find Basler GigE cameras - also the ones whose IP "
+                     "does not fit this PC - and set their IP address.")
+        b.clicked.connect(lambda: _basler_ip_setup(self, self.rescan))
         top.addWidget(b)
         if self.model:
             b = QPushButton("Light check...")
@@ -2220,7 +2264,7 @@ class CalibrationPanel(QWidget):
     def _update_dependent(self):
         """Grey out what makes no sense with the current choice."""
         cam = self.cams.get(self.sel)
-        if cam is None or cam.kind != "mv":
+        if cam is None or cam.kind not in ("mv", "basler"):
             return
         p = cam.params
         ae = bool(p.get("ae"))
@@ -2774,7 +2818,7 @@ class CameraHub:
         bad = cam.apply_params(params) if params else []
         if bad:
             print(f"[camera] {info.name}: not accepted: {bad}")
-        if cam.kind == "mv" and not (
+        if cam.kind in ("mv", "basler") and not (
                 self.store is not None and self.store.has_cameras()
                 and prof):
             cam.action("wb_once")
@@ -2930,7 +2974,7 @@ class CameraHub:
         if cam is None:
             return False
         try:
-            if cam.kind == "mv":
+            if cam.kind in ("mv", "basler"):
                 return bool(cam.action("wb_once")[0])
             return bool(cam.set("wb_auto", True)[0])
         except Exception:
@@ -3859,6 +3903,10 @@ class CameraPicker(QWidget):
         b = QPushButton("Scan again")
         b.clicked.connect(lambda: self.rescan(True))
         top.addWidget(b)
+        b = QPushButton("Basler IP setup")
+        b.clicked.connect(lambda: _basler_ip_setup(
+            self, lambda: self.rescan(True)))
+        top.addWidget(b)
         self.btn_demo = QPushButton("Add a demo camera")
         self.btn_demo.clicked.connect(self.add_demo)
         top.addWidget(self.btn_demo)
@@ -3979,7 +4027,7 @@ class CameraPicker(QWidget):
             try:
                 cam = pool_open(info)
                 cam.preview_w = 480
-                if cam.kind == "mv":
+                if cam.kind in ("mv", "basler"):
                     cam.set("trigger_mode", 0)       # a live picture
                 tile = StreamTile(cam)
                 tile.setMinimumSize(300, 190)

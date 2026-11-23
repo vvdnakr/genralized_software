@@ -55,6 +55,7 @@ from two_point import (
 )
 from qr_reader import (QrReader, QrRules, QrResult, norm_from_rect,
                        available_backends)
+import plc_s7                   # Siemens S7 PLC link (python-snap7)
 
 MODELS_BASE = "models"
 CANVAS_W, CANVAS_H = 940, 540
@@ -1016,11 +1017,32 @@ class MesSession:
 # ============================================================================
 # GLOBAL COMM SETTINGS + PER-MODEL COMM CONFIG
 # ============================================================================
+COMM_PROTOCOLS = [("tcp_server", "TCP server  (text signals)"),
+                  ("siemens_s7", "Siemens S7 PLC  (snap7, port 102)")]
+PROTOCOL_NAME = dict(COMM_PROTOCOLS)
+
+
 class GlobalCommSettings:
+    """models/comm_global.yaml.  `protocol` chooses the engine; the settings
+    of every protocol are kept, so switching back loses nothing."""
+
     def __init__(self):
         self.data = {
+            "protocol": "tcp_server",
+            # --- TCP server (text lines) ---
             "connection": {"ip": "192.168.0.50", "port": 2000},
             "handshake": {"enabled": True, "ping": "PING", "reply": "PONG"},
+            # --- Siemens S7 PLC (we are the client, the PLC the server) ---
+            "s7": {"ip": "192.168.0.1", "rack": 0, "slot": 1, "port": 102,
+                   "poll_ms": 20,
+                   # open the model whose Select signal is already TRUE in
+                   # the PLC when we connect
+                   "select_on_connect": True,
+                   # write 0 into the model's result words when a scene
+                   # trigger arrives (normally the PLC clears them itself)
+                   "reset_outputs": False,
+                   "heartbeat": {"address": "", "period_s": 0.5, "max": 100,
+                                 "only_camera_ok": True}},
         }
         self.load()
 
@@ -1031,6 +1053,12 @@ class GlobalCommSettings:
                     saved = yaml.safe_load(f) or {}
                 self.data["connection"].update(saved.get("connection") or {})
                 self.data["handshake"].update(saved.get("handshake") or {})
+                if saved.get("protocol") in PROTOCOL_NAME:
+                    self.data["protocol"] = saved["protocol"]
+                s7 = dict(saved.get("s7") or {})
+                hb = s7.pop("heartbeat", None) or {}
+                self.data["s7"].update(s7)
+                self.data["s7"]["heartbeat"].update(hb)
             except yaml.YAMLError:
                 pass
 
@@ -1431,6 +1459,410 @@ class CommEngine:
             hc = cfg.data["head"]
             self.send(hc.get("OK") if h_ok else hc.get("NG"),
                       why=f"MODEL {'OK' if h_ok else 'NG'}")
+
+
+# ============================================================================
+# SIEMENS S7 ENGINE  -  same calls as CommEngine, but we are the CLIENT of a
+# Siemens PLC (S7comm, port 102).  The signals in communication.yaml are PLC
+# addresses instead of text lines (syntax: plc_s7.py):
+#   IN   DB1.DBW4=1                 fires once when DBW4 becomes 1
+#        DB1.DBW4=1 > DB1.DBW10=1   ... and writes the ACK straight away
+#   OUT  DB1.DBW6=1   /   DB1.DBW6=2; DB1.DBW30=1   /   DB1.S46.254=<text>
+# One thread polls every IN address (grouped into few block reads) and
+# detects the rising edge; one thread does every write in order, so the UI
+# never waits for the PLC.  An address used as an IN signal is never
+# written by us (the model Select signal is read-only for the vision).
+# ============================================================================
+S7_SIGNAL_HINT = (
+    "Siemens S7 signals:\n"
+    "IN  (we watch):  DB1.DBW4=1   fires when DBW4 becomes 1\n"
+    "     add an ACK:  DB1.DBW4=1 > DB1.DBW10=1\n"
+    "OUT (we write):  DB1.DBW6=1    several:  DB1.DBW6=2; DB1.DBW30=1\n"
+    "Types: DBX0.0 bool · DBB byte · DBW int · DBD dint · DBR real ·\n"
+    "S46.254 = STRING[254] (as prefix:  DB1.S46.254=  + the text)")
+
+
+class S7Engine(CommEngine):
+    MAP_CHECK_S = 1.0          # look for changed communication.yaml files
+
+    def __init__(self, app, settings, log, client_factory=None):
+        super().__init__(app, settings, log)
+        self.link = plc_s7.S7Link(client_factory)
+        self._connected = False
+        self._conds = []           # [(Condition, scope, text)]
+        self._inputs = set()       # address keys we only read
+        self._prev = {}            # text -> matched at the last read
+        self._map_sig = None
+        self._map_t = 0.0
+        self._bad_seen = set()
+        self._hb_n = 0
+        self._hb_t = 0.0
+        self._hb_bad = ""
+        self._q = None
+        self.last_values = {}
+
+    def _cfg(self):
+        return self.settings.data["s7"]
+
+    # -- state ---------------------------------------------------------------
+    def client_count(self):
+        return 1 if (self.enabled and self._connected) else 0
+
+    def status_text(self):
+        c = self._cfg()
+        if not self.enabled:
+            return "PLC connection is OFF  ·  Siemens S7"
+        st = ("PLC connected" if self._connected
+              else "connecting to the PLC...")
+        hb = str(c["heartbeat"].get("address", "")).strip()
+        return (f"{st}  ·  S7 {c.get('ip')}  rack {c.get('rack')} / slot "
+                f"{c.get('slot')}  ·  {len(self._conds)} input signal(s)"
+                + (f"  ·  heartbeat {hb}" if hb else ""))
+
+    def _check_no_client(self, gen):
+        if self.enabled and gen == self._gen and not self._connected \
+                and not self._listen_alerted:
+            self.log.add("ERR", "PLC not connected")
+            self._popup("comm_noclient", "PLC NOT CONNECTED",
+                        "Reason: the PLC is off, its cable is out or its IP "
+                        f"address is wrong ({self._cfg().get('ip')}).")
+
+    # -- start / stop --------------------------------------------------------
+    def start(self):
+        if self.enabled:
+            return
+        import queue
+        self.enabled = True
+        self._gen += 1
+        self._q = queue.Queue()
+        self._map_sig = None
+        g = self._gen
+        threading.Thread(target=self._poll_loop, args=(g,),
+                         daemon=True).start()
+        threading.Thread(target=self._write_loop, args=(g, self._q),
+                         daemon=True).start()
+        self.log.add("EVT", "communication ENABLED (Siemens S7)")
+        wait = float(self.app.app_config.data["health"]
+                     .get("comm_no_client_s", 10))
+        if wait > 0:
+            self.app.after(int(wait * 1000), lambda: self._check_no_client(g))
+
+    def stop(self):
+        if not self.enabled:
+            return
+        self.enabled = False
+        self._gen += 1
+        if self._q is not None:
+            self._q.put(None)
+        self.link.disconnect()
+        self._connected = False
+        self._listen_alerted = False
+        self._popup_clear("comm_listen", "comm_client", "comm_noclient")
+        self.log.add("EVT", "communication DISABLED")
+
+    def _alive(self, gen):
+        return self.enabled and gen == self._gen
+
+    def _sleep(self, s, gen):
+        end = time.time() + s
+        while self._alive(gen) and time.time() < end:
+            time.sleep(min(0.1, max(0.0, end - time.time())))
+
+    # -- which addresses to watch (rebuilt when a yaml file changes) --------
+    def _map_signature(self):
+        sig = []
+        heads = self.app.heads
+        for h in heads.list_heads():
+            for fn in ("comm_yaml_path", "scanner_path", "qr_path"):
+                try:
+                    p = getattr(heads, fn)(h)
+                    sig.append((p, os.path.getmtime(p)))
+                except (OSError, AttributeError, TypeError):
+                    sig.append((h, fn, None))
+        return tuple(sig)
+
+    def _rebuild_map(self, force=False):
+        now = time.time()
+        if not force and now - self._map_t < self.MAP_CHECK_S:
+            return
+        self._map_t = now
+        sig = self._map_signature()
+        if not force and sig == self._map_sig:
+            return
+        self._map_sig = sig
+        conds, inputs = [], set()
+        for text, scope in self.app.build_trigger_map().items():
+            try:
+                cond = plc_s7.parse_condition(text)
+            except ValueError as e:
+                if text not in self._bad_seen:
+                    self._bad_seen.add(text)
+                    self.log.add("ERR", f"'{text}' ignored - {e}")
+                continue
+            conds.append((cond, scope, text))
+            inputs.add(cond.addr.key)
+        self._conds, self._inputs = conds, inputs
+        self._prev = {t: v for t, v in self._prev.items()
+                      if any(t == c[2] for c in conds)}
+        self.log.add("EVT", f"watching {len(conds)} PLC input signal(s)")
+
+    # -- the poll thread -----------------------------------------------------
+    def _poll_loop(self, gen):
+        while self._alive(gen):
+            c = self._cfg()
+            if not self._connected:
+                try:
+                    self.link.connect(c.get("ip"), c.get("rack", 0),
+                                      c.get("slot", 1), c.get("port", 102))
+                except Exception as e:
+                    if not self._listen_alerted:
+                        self._listen_alerted = True
+                        self.log.add("ERR", f"cannot connect to the PLC "
+                                            f"{c.get('ip')} ({e}) - retrying "
+                                            f"every {self.RETRY_S}s")
+                        self._popup("comm_listen", "PLC NOT CONNECTED",
+                                    "Reason: the PLC is off, its cable is "
+                                    "out or its IP address changed "
+                                    f"({c.get('ip')}).")
+                    self._sleep(self.RETRY_S, gen)
+                    continue
+                if not self._alive(gen):
+                    self.link.disconnect()
+                    return
+                self._connected = True
+                self._listen_alerted = False
+                self._prev = {}                 # first look after connect
+                self._popup_clear("comm_listen", "comm_client",
+                                  "comm_noclient")
+                self.log.add("EVT", f"connected to PLC {self.link.target}")
+            try:
+                self._rebuild_map()
+                addrs = [cond.addr for cond, _, _ in self._conds]
+                vals = self.link.read_many(addrs) if addrs else {}
+                self.last_values = vals
+                self._edges(vals)
+                self._heartbeat()
+            except Exception as e:
+                self._lost(e, gen)
+                continue
+            self._sleep(max(5, int(c.get("poll_ms", 20))) / 1000.0, gen)
+        self.link.disconnect()
+
+    def _lost(self, err, gen):
+        if not self._connected:
+            return
+        self._connected = False
+        self.log.add("ERR", f"PLC connection lost ({err}) - reconnecting")
+        if not self._alive(gen):
+            return
+
+        def tell():
+            if self.app.process_running():
+                self.app.alert("comm_client", "PLC DISCONNECTED",
+                               "Reason: the PLC is off or its cable is out.")
+        self.app.after(0, tell)
+
+    def _edges(self, vals):
+        c = self._cfg()
+        fire = []
+        for cond, scope, text in self._conds:
+            now = cond.matches(vals.get(cond.addr.key))
+            was = self._prev.get(text)
+            self._prev[text] = now
+            if not now:
+                continue
+            if was is None:                    # first read after connecting
+                if scope[0] == "select" and c.get("select_on_connect", True):
+                    fire.append((cond, scope, text))
+                continue
+            if not was:                        # FALSE -> TRUE: rising edge
+                fire.append((cond, scope, text))
+        fire.sort(key=lambda f: 0 if f[1][0] == "select" else 1)
+        for cond, scope, text in fire:
+            self._fire(cond, scope, text, vals.get(cond.addr.key))
+
+    def _fire(self, cond, scope, text, value):
+        src = f"PLC {self._cfg().get('ip')}"
+        self.log.add("IN", f"[{src}] {cond.addr.text} = {value}  -> '{text}'")
+        for a, v in cond.ack:
+            self._enqueue(a, v, "ACK")
+        if self._cfg().get("reset_outputs"):
+            head = scope[1] if scope[0] == "run" else None
+            if scope[0] == "multi":
+                head = self.app._running_head()
+                head = head if head in scope[1] else None
+            if head:
+                self._reset_outputs(head)
+        self.app.after(0, lambda s=scope: self.app.dispatch_comm_trigger(
+            s, src))
+
+    def _reset_outputs(self, head):
+        d = CommConfig(self.app.heads, head).data
+        texts = [d["head"].get("OK"), d["head"].get("NG")]
+        for pc in d["parents"].values():
+            texts += [pc.get("OK"), pc.get("NG")]
+            for cc in pc["children"].values():
+                texts += [cc.get("OK"), cc.get("NG")]
+        done = {}
+        for t in texts:
+            try:
+                for a, _ in plc_s7.parse_writes(t or ""):
+                    if a.kind != "S" and a.key not in self._inputs:
+                        done[a.key] = a
+            except ValueError:
+                pass
+        for a in done.values():
+            self._enqueue(a, False if a.kind == "X" else 0, "reset")
+        if done:
+            self.log.add("OUT", f"reset {len(done)} result address(es) of "
+                                f"'{head}' to 0")
+
+    def _heartbeat(self):
+        hb = self._cfg()["heartbeat"]
+        txt = str(hb.get("address", "") or "").strip()
+        if not txt:
+            return
+        now = time.time()
+        if now - self._hb_t < max(0.1, float(hb.get("period_s", 0.5))):
+            return
+        self._hb_t = now
+        if hb.get("only_camera_ok", True) and \
+                not self.app._health.get("camera", True):
+            return
+        try:
+            a = plc_s7.parse_addr(txt)
+        except ValueError as e:
+            if self._hb_bad != txt:
+                self._hb_bad = txt
+                self.log.add("ERR", f"heartbeat: {e}")
+            return
+        self._hb_n = 1 if self._hb_n >= int(hb.get("max", 100)) \
+            else self._hb_n + 1
+        self.link.write(a, bool(self._hb_n % 2) if a.kind == "X"
+                        else self._hb_n)
+
+    # -- writes: one thread, in order ----------------------------------------
+    def _enqueue(self, addr, value, why):
+        if self._q is not None:
+            self._q.put((addr, value, why))
+
+    def _write_loop(self, gen, q):
+        import queue
+        while self._alive(gen):
+            try:
+                item = q.get(timeout=0.5)
+            except queue.Empty:
+                continue
+            if item is None or not self._alive(gen):
+                return
+            addr, value, why = item
+            if not self._connected:
+                self.log.add("ERR", f"{addr.text} = {value!r} NOT written "
+                                    f"[{why}] - PLC not connected")
+                continue
+            try:
+                self.link.write(addr, value)
+            except Exception as e:
+                self.log.add("ERR", f"{addr.text} = {value!r} write FAILED "
+                                    f"[{why}] ({e})")
+                self._lost(e, gen)
+
+    def send(self, signal, why=""):
+        signal = str(signal or "").strip()
+        if not signal:
+            return 0
+        try:
+            writes = plc_s7.parse_writes(signal)
+        except ValueError as e:
+            self.log.add("ERR", f"'{signal}' [{why}] is not a PLC write - {e}")
+            return 0
+        if not (self.enabled and self._connected):
+            self.log.add("OUT", f"'{signal}'  [{why}]  (PLC not connected, "
+                                "logged only)")
+            return 0
+        n = 0
+        for a, v in writes:
+            if a.key in self._inputs:
+                self.log.add("EVT", f"{a.text} not written [{why}] - it is "
+                                    "an IN signal (read only)")
+                continue
+            self._enqueue(a, v, why)
+            n += 1
+        if n:
+            self.log.add("OUT", f"'{signal}'  [{why}]  -> PLC")
+        return 1 if n else 0
+
+    # -- monitor helpers -----------------------------------------------------
+    def simulate(self, text):
+        """The trigger text itself, or 'DB1.DBW4=1' = pretend the PLC
+        wrote that value."""
+        text = str(text or "").strip()
+        if not text:
+            return
+        self.log.add("IN", f"[SIM] '{text}'")
+        scope = self.app.build_trigger_map().get(text)
+        if scope is None:
+            self._rebuild_map(force=True)
+            try:
+                for a, v in plc_s7.parse_writes(text):
+                    for cond, sc, _ in self._conds:
+                        if cond.addr.key == a.key and cond.matches(v):
+                            scope = sc
+                            break
+            except ValueError:
+                pass
+        if scope is None:
+            self.app.after(0, lambda: self.app.client_message(text, "SIM"))
+            return
+        self.app.after(0, lambda: self.app.dispatch_comm_trigger(scope,
+                                                                 "SIM"))
+
+    def read_now(self, text):
+        """(ok, text) - read one address now (Monitor: Test read)."""
+        if not self._connected:
+            return False, "PLC not connected"
+        try:
+            return True, repr(self.link.read(plc_s7.parse_addr(text)))
+        except Exception as e:
+            return False, str(e)
+
+
+class CommRouter:
+    """app.engine.  Keeps one engine per protocol and passes every call to
+    the one chosen in the Monitor (models/comm_global.yaml 'protocol'), so
+    the rest of the program never needs to know which one runs."""
+
+    def __init__(self, app, settings, log):
+        self.settings = settings
+        self.log = log
+        self.engines = {"tcp_server": CommEngine(app, settings, log),
+                        "siemens_s7": S7Engine(app, settings, log)}
+
+    @property
+    def protocol(self):
+        p = self.settings.data.get("protocol", "tcp_server")
+        return p if p in self.engines else "tcp_server"
+
+    @property
+    def active(self):
+        return self.engines[self.protocol]
+
+    def set_protocol(self, protocol):
+        """Switch engines.  Communication stays ON if it was ON."""
+        if protocol not in self.engines or protocol == self.protocol:
+            return
+        was_on = self.active.enabled
+        self.active.stop()
+        self.settings.data["protocol"] = protocol
+        self.settings.save()
+        self.log.add("EVT", f"protocol -> {PROTOCOL_NAME[protocol]}")
+        if was_on:
+            self.active.start()
+
+    def __getattr__(self, name):
+        if name in ("engines", "settings", "log"):
+            raise AttributeError(name)
+        return getattr(self.active, name)
 
 
 def run_detection(res_call):
@@ -2884,7 +3316,8 @@ class App(QMainWindow):
         self.camera.ui_call = self.after
         self.comm_settings = GlobalCommSettings()
         self.comm_log = CommLog()
-        self.engine = CommEngine(self, self.comm_settings, self.comm_log)
+        # TCP server or Siemens S7 - chosen in Monitor / Connection
+        self.engine = CommRouter(self, self.comm_settings, self.comm_log)
 
         self._invoke.connect(self._on_invoke)
         self.purge_now()                       # 2-day buffer: at start-up…
@@ -3309,6 +3742,17 @@ class App(QMainWindow):
             if not text:
                 return
             if text in m and m[text] != scope:
+                old = m[text]
+                # the same scene / area trigger in several MODELS is fine
+                # (a PLC has one trigger word for every model): it runs in
+                # the model that is open -> ("multi", {head: run_scope})
+                if scope[0] == "run" and old[0] in ("run", "multi"):
+                    runs = (dict(old[1]) if old[0] == "multi"
+                            else {old[1]: old[2]})
+                    if scope[1] not in runs:
+                        runs[scope[1]] = scope[2]
+                        m[text] = ("multi", runs)
+                        return
                 self.comm_log.add("ERR", f"duplicate signal '{text}' "
                                          f"({where}) ignored — already used")
                 return
@@ -3331,6 +3775,16 @@ class App(QMainWindow):
         return m
 
     def dispatch_comm_trigger(self, scope, source):
+        if scope[0] == "multi":
+            # trigger shared by several models -> the one that is open
+            cur = self._running_head()
+            if cur not in scope[1]:
+                self.comm_log.add(
+                    "EVT", "run trigger IGNORED — none of the models "
+                           f"{', '.join(scope[1])} is open (client must send "
+                           "the Select-signal first)")
+                return
+            scope = ("run", cur, scope[1][cur])
         if scope[0] == "select":
             # SELECTION ONLY — never starts any detection run
             head = scope[1]
@@ -3641,26 +4095,95 @@ class CommMonitor(QDialog):
         cl.addWidget(self.btn_hs)
         lay.addWidget(ctl)
 
-        box = QGroupBox(" Connection & Handshake (global) ")
-        grid = QGridLayout()
+        box = QGroupBox(" Connection (global) ")
         s = app.comm_settings.data
         self.vars = {}
-        fields = [("Listen IP", "ip", s["connection"].get("ip", "0.0.0.0")),
-                  ("TCP Port", "port", s["connection"].get("port", 5000)),
-                  ("Handshake ping (client->us)", "ping",
-                   s["handshake"].get("ping", "PING")),
-                  ("Handshake reply (us->client)", "reply",
-                   s["handshake"].get("reply", "PONG"))]
-        for i, (lbl, key, val) in enumerate(fields):
-            l = QLabel(lbl)
-            l.setStyleSheet("color: #c8c8d0; font-size: 9pt;")
-            grid.addWidget(l, i // 2, (i % 2) * 2)
-            e = QLineEdit(str(val))
-            e.setFixedWidth(160)
-            self.vars[key] = SVar(e)
-            grid.addWidget(e, i // 2, (i % 2) * 2 + 1)
         boxlay = QVBoxLayout(box)
-        boxlay.addLayout(grid)
+
+        # which protocol talks to the machine
+        prow = QHBoxLayout()
+        pl_ = QLabel("Protocol")
+        pl_.setStyleSheet("color: #c8c8d0; font-size: 9pt;")
+        prow.addWidget(pl_)
+        self.proto = CVar(QComboBox())
+        self.proto.setup(COMM_PROTOCOLS, app.engine.protocol)
+        self.proto.c.currentIndexChanged.connect(self._show_proto)
+        prow.addWidget(self.proto.c, stretch=1)
+        boxlay.addLayout(prow)
+
+        def grid_of(fields, width=160):
+            w = QWidget()
+            w.setStyleSheet("background: transparent;")
+            g = QGridLayout(w)
+            g.setContentsMargins(0, 4, 0, 0)
+            for i, (lbl, key, val) in enumerate(fields):
+                l = QLabel(lbl)
+                l.setStyleSheet("color: #c8c8d0; font-size: 9pt;")
+                g.addWidget(l, i // 2, (i % 2) * 2)
+                e = QLineEdit(str(val))
+                e.setFixedWidth(width)
+                self.vars[key] = SVar(e)
+                g.addWidget(e, i // 2, (i % 2) * 2 + 1)
+            return w, g
+
+        # --- TCP server -----------------------------------------------------
+        self.tcp_w, _ = grid_of(
+            [("Listen IP", "ip", s["connection"].get("ip", "0.0.0.0")),
+             ("TCP Port", "port", s["connection"].get("port", 5000)),
+             ("Handshake ping (client->us)", "ping",
+              s["handshake"].get("ping", "PING")),
+             ("Handshake reply (us->client)", "reply",
+              s["handshake"].get("reply", "PONG"))])
+        boxlay.addWidget(self.tcp_w)
+
+        # --- Siemens S7 -----------------------------------------------------
+        s7 = s["s7"]
+        hb = s7["heartbeat"]
+        self.s7_w, g7 = grid_of(
+            [("PLC IP", "s7_ip", s7.get("ip", "")),
+             ("Port", "s7_port", s7.get("port", 102)),
+             ("Rack", "s7_rack", s7.get("rack", 0)),
+             ("Slot", "s7_slot", s7.get("slot", 1)),
+             ("Read every (ms)", "s7_poll", s7.get("poll_ms", 20)),
+             ("Heartbeat address", "s7_hb", hb.get("address", "")),
+             ("Heartbeat every (s)", "s7_hb_s", hb.get("period_s", 0.5)),
+             ("Heartbeat counts to", "s7_hb_max", hb.get("max", 100))],
+            width=150)
+        r0 = g7.rowCount()
+        for i, (key, text, val) in enumerate((
+                ("s7_sel", "Open the model the PLC has selected on connect",
+                 s7.get("select_on_connect", True)),
+                ("s7_hb_cam", "Heartbeat only while the camera is OK",
+                 hb.get("only_camera_ok", True)),
+                ("s7_reset", "Write 0 to the result words on each trigger",
+                 s7.get("reset_outputs", False)))):
+            c = QCheckBox(text)
+            c.setChecked(bool(val))
+            c.setStyleSheet("color: #c8c8d0; font-size: 9pt;")
+            self.vars[key] = BVar(c)
+            g7.addWidget(c, r0 + i, 0, 1, 4)
+        trow = QHBoxLayout()
+        tl = QLabel("Test read")
+        tl.setStyleSheet("color: #c8c8d0; font-size: 9pt;")
+        trow.addWidget(tl)
+        self.read_entry = QLineEdit()
+        self.read_entry.setPlaceholderText("DB1.DBW4")
+        self.read_entry.returnPressed.connect(self.test_read)
+        trow.addWidget(self.read_entry, stretch=1)
+        trow.addWidget(styled_btn(self, "Read", self.test_read))
+        self.read_lbl = QLabel("")
+        self.read_lbl.setStyleSheet(f"color: {C_MUTED}; font-size: 9pt;")
+        trow.addWidget(self.read_lbl, stretch=1)
+        g7.addLayout(trow, r0 + 3, 0, 1, 4)
+        hint = QLabel("PLC: PUT/GET access ON, data blocks with optimized "
+                      "access OFF.  S7-1200/1500: rack 0, slot 1.  "
+                      "S7-300: rack 0, slot 2.  Leave the heartbeat "
+                      "address empty to switch it off.")
+        hint.setWordWrap(True)
+        hint.setStyleSheet(f"color: {C_FAINT}; font-size: 8pt;")
+        g7.addWidget(hint, r0 + 4, 0, 1, 4)
+        boxlay.addWidget(self.s7_w)
+
         savew = QHBoxLayout()
         savew.addStretch()
         savew.addWidget(styled_btn(self, "Save settings",
@@ -3681,6 +4204,7 @@ class CommMonitor(QDialog):
         sim = QHBoxLayout()
         sl = QLabel("Simulate machine:")
         sl.setStyleSheet("color: #c8c8d0; font-size: 9pt;")
+        self.sim_lbl = sl
         sim.addWidget(sl)
         self.sim_entry = QLineEdit()
         self.sim_entry.returnPressed.connect(self.simulate)
@@ -3695,6 +4219,7 @@ class CommMonitor(QDialog):
         lay.addWidget(pl)
 
         self._append(self.app.comm_log.since(0))
+        self._show_proto()
         self._refresh_ctl()
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._poll)
@@ -3703,6 +4228,25 @@ class CommMonitor(QDialog):
     def closeEvent(self, e):
         self._alive = False
         e.accept()
+
+    def _show_proto(self, *_):
+        """Show the settings of the protocol picked in the combo box."""
+        s7 = self.proto.get() == "siemens_s7"
+        self.tcp_w.setVisible(not s7)
+        self.s7_w.setVisible(s7)
+        self.btn_hs.setVisible(not s7)
+        self.sim_lbl.setText("Simulate PLC  (signal or DB1.DBW4=1):" if s7
+                             else "Simulate machine:")
+
+    def test_read(self):
+        eng = self.app.engine.engines["siemens_s7"]
+        text = self.read_entry.text().strip()
+        if not text:
+            return
+        ok, msg = eng.read_now(text)
+        self.read_lbl.setText(("= " if ok else "") + msg)
+        self.read_lbl.setStyleSheet(
+            f"color: {C_OK if ok else C_NG}; font-size: 9pt;")
 
     def toggle_comm(self):
         if self.app.engine.enabled:
@@ -3732,23 +4276,57 @@ class CommMonitor(QDialog):
         self.btn_hs.setText(f"Handshake {'ON' if hs_on else 'OFF'}")
 
     def save_settings(self):
-        try:
-            port = int(self.vars["port"].get().strip())
-        except ValueError:
-            Message.error(self, "Bad port",
-                                 "TCP port must be a number.")
-            return
+        proto = self.proto.get()
         s = self.app.comm_settings.data
-        s["connection"]["ip"] = self.vars["ip"].get().strip() or "0.0.0.0"
-        s["connection"]["port"] = port
-        s["handshake"]["ping"] = self.vars["ping"].get().strip()
-        s["handshake"]["reply"] = self.vars["reply"].get().strip()
+        v = lambda k: self.vars[k].get().strip()          # noqa: E731
+        if proto == "siemens_s7":
+            try:
+                port = int(v("s7_port"))
+                rack, slot = int(v("s7_rack")), int(v("s7_slot"))
+                poll = int(v("s7_poll"))
+                hb_s, hb_max = float(v("s7_hb_s")), int(v("s7_hb_max"))
+            except ValueError:
+                Message.error(self, "Bad value",
+                              "Port, rack, slot, read time and heartbeat "
+                              "values must be numbers.")
+                return
+            hb_addr = v("s7_hb")
+            if hb_addr:
+                try:
+                    plc_s7.parse_addr(hb_addr)
+                except ValueError as e:
+                    Message.error(self, "Bad heartbeat address", str(e))
+                    return
+            s7 = s["s7"]
+            s7.update(ip=v("s7_ip"), port=port, rack=rack, slot=slot,
+                      poll_ms=max(5, poll),
+                      select_on_connect=bool(self.vars["s7_sel"].get()),
+                      reset_outputs=bool(self.vars["s7_reset"].get()))
+            s7["heartbeat"].update(
+                address=hb_addr, period_s=max(0.1, hb_s),
+                max=max(1, hb_max),
+                only_camera_ok=bool(self.vars["s7_hb_cam"].get()))
+            what = f"Siemens S7 {s7['ip']} rack {rack} slot {slot}"
+        else:
+            try:
+                port = int(v("port"))
+            except ValueError:
+                Message.error(self, "Bad port",
+                                     "TCP port must be a number.")
+                return
+            s["connection"]["ip"] = v("ip") or "0.0.0.0"
+            s["connection"]["port"] = port
+            s["handshake"]["ping"] = v("ping")
+            s["handshake"]["reply"] = v("reply")
+            what = f"TCP {s['connection']['ip']}:{port}"
         self.app.comm_settings.save()
-        self.app.comm_log.add("EVT", "settings saved "
-                              f"({s['connection']['ip']}:{port})")
-        if self.app.engine.enabled:
+        self.app.comm_log.add("EVT", f"settings saved ({what})")
+        if proto != self.app.engine.protocol:
+            self.app.engine.set_protocol(proto)     # restarts if it was ON
+        elif self.app.engine.enabled:
             self.app.engine.stop()
             self.app.engine.start()
+        self._refresh_ctl()
 
     def simulate(self):
         text = self.sim_entry.text().strip()
@@ -9697,10 +10275,24 @@ class CommScreen(BaseScreen):
                                  lambda: app.show_head(head_name,
                                                        announce=False),
                                  color="#44444e"))
-        t = QLabel(f"COMMUNICATION —  {head_name}  (software / TCP)")
+        t = QLabel(f"COMMUNICATION —  {head_name}")
         t.setStyleSheet("color: white; font-size: 14pt; font-weight: bold;")
         top.addWidget(t)
         top.addStretch()
+        # which protocol talks to the machine (global for every model)
+        pl_ = QLabel("Protocol:")
+        pl_.setStyleSheet("color: #c8c8d0; font-size: 10pt;")
+        top.addWidget(pl_)
+        self.proto = CVar(QComboBox())
+        self.proto.setup(COMM_PROTOCOLS, app.engine.protocol)
+        self.proto.c.setMinimumWidth(260)
+        self.proto.c.setToolTip(
+            "TCP server: the machine sends / receives text lines.\n"
+            "Siemens S7 PLC: we read / write data-block addresses "
+            "(DB1.DBW4 ...).\nPLC IP, rack, slot and heartbeat: "
+            "Connection Monitor.")
+        self.proto.c.currentIndexChanged.connect(self._proto_changed)
+        top.addWidget(self.proto.c)
         top.addWidget(styled_btn(self, "Connection Monitor",
                                  lambda: CommMonitor(self, app).show(),
                                  color="#845ef7"))
@@ -9743,6 +10335,23 @@ class CommScreen(BaseScreen):
         self.form_lay.setContentsMargins(0, 0, 0, 0)
         body.addWidget(self.form_holder)
         self.refresh_tree(select=("scanner",))
+
+    def _proto_changed(self, *_):
+        proto = self.proto.get()
+        if proto == self.app.engine.protocol:
+            return
+        self.app.engine.set_protocol(proto)       # saved; restarts if ON
+        if proto == "siemens_s7":
+            Message.info(self, "Siemens S7 PLC",
+                         "Protocol set to Siemens S7.\n\n"
+                         "1. Connection Monitor: enter the PLC IP, rack and "
+                         "slot, press Save, then switch the connection ON.\n"
+                         "2. On this page write PLC addresses in the "
+                         "signal fields, for example\n"
+                         "   IN:   DB1.DBW4=1 > DB1.DBW10=1\n"
+                         "   OUT:  DB1.DBW6=1")
+        # rebuild the page so the hints of the new protocol are shown
+        self.app.after(0, lambda: self.app.show_comm(self.head))
 
     # ------------------------------------------------------------------
     def _node_status(self, kind, p=None, c=None):
@@ -10103,6 +10712,20 @@ class CommScreen(BaseScreen):
                 f, "Out to client / NG:", cc.get("NG", ""),
                 "sent when pins are missing or shifted too far")
 
+        if self.app.engine.protocol == "siemens_s7":
+            if kind in ("head", "parent", "child", "qr"):
+                note(S7_SIGNAL_HINT, color="#74c0fc")
+            elif kind == "events":
+                note("Siemens S7: 'Ask current model' and 'Back' are PLC\n"
+                     "inputs like any other (e.g. DB1.DBX1.0).  The PLC sends\n"
+                     "no text, so the error / warning prefixes only work with\n"
+                     "the TCP protocol.  'MES upload failed' is an OUT write.",
+                     color="#74c0fc")
+            elif kind == "scanner":
+                note("Siemens S7: to write the barcode into a PLC STRING,\n"
+                     "set the prefix to the string address, e.g.\n"
+                     "DB1.S46.254=", color="#74c0fc")
+
         btnrow = QHBoxLayout()
         btnrow.setContentsMargins(0, 16, 0, 8)
         btnrow.addStretch()
@@ -10119,14 +10742,21 @@ class CommScreen(BaseScreen):
         dups = []
         m = {}
 
-        def put(text, where):
+        def put(text, where, run_head=None):
             text = str(text or "").strip()
             if not text:
                 return
             if text in m:
-                dups.append(f"'{text}' used by {m[text]} AND {where}")
+                old_where, old_heads = m[text]
+                # a scene/area trigger may be shared by DIFFERENT models
+                # (it runs in the model that is open)
+                if run_head and old_heads is not None \
+                        and run_head not in old_heads:
+                    old_heads.add(run_head)
+                    return
+                dups.append(f"'{text}' used by {old_where} AND {where}")
             else:
-                m[text] = where
+                m[text] = (where, {run_head} if run_head else None)
 
         for h in self.app.heads.list_heads():
             cfg = self.cfg if h == self.head \
@@ -10135,9 +10765,9 @@ class CommScreen(BaseScreen):
             if self.app.heads.camera_qr_enabled(h):
                 put(cfg.data["qr"].get("TRIGGER"), f"{h}.qr_trigger")
             for p, pc in cfg.data["parents"].items():
-                put(pc.get("PLC"), f"{h}/{p}")
+                put(pc.get("PLC"), f"{h}/{p}", run_head=h)
                 for c, cc in pc["children"].items():
-                    put(cc.get("PLC"), f"{h}/{p}/{c}")
+                    put(cc.get("PLC"), f"{h}/{p}/{c}", run_head=h)
         return dups
 
     def save_current(self):

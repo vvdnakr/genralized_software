@@ -1,0 +1,169 @@
+{
+  "reg": [
+    624,
+    422,
+    279,
+    972
+  ],
+  "temp_reg": [
+    [
+      81,
+      127,
+      34,
+      34
+    ]
+  ],
+  "threshold": 0.8,
+  "scale_range": [
+    0.8,
+    1.5
+  ],
+  "scale_steps": 20,
+  "max_matches": 20,
+  "matches": [
+    {
+      "score": 1.0,
+      "scale": 1.0,
+      "top_left": [
+        80,
+        178
+      ],
+      "bottom_right": [
+        114,
+        212
+      ],
+      "center": [
+        97,
+        195
+      ]
+    },
+    {
+      "score": 1.0,
+      "scale": 1.0,
+      "top_left": [
+        113,
+        177
+      ],
+      "bottom_right": [
+        147,
+        211
+      ],
+      "center": [
+        130,
+        194
+      ]
+    },
+    {
+      "score": 1.0,
+      "scale": 1.0,
+      "top_left": [
+        112,
+        295
+      ],
+      "bottom_right": [
+        146,
+        329
+      ],
+      "center": [
+        129,
+        312
+      ]
+    },
+    {
+      "score": 1.0,
+      "scale": 1.0,
+      "top_left": [
+        79,
+        298
+      ],
+      "bottom_right": [
+        113,
+        332
+      ],
+      "center": [
+        96,
+        315
+      ]
+    },
+    {
+      "score": 1.0,
+      "scale": 1.0,
+      "top_left": [
+        109,
+        465
+      ],
+      "bottom_right": [
+        143,
+        499
+      ],
+      "center": [
+        126,
+        482
+      ]
+    },
+    {
+      "score": 1.0,
+      "scale": 1.0,
+      "top_left": [
+        79,
+        468
+      ],
+      "bottom_right": [
+        113,
+        502
+      ],
+      "center": [
+        96,
+        485
+      ]
+    },
+    {
+      "score": 1.0,
+      "scale": 1.0,
+      "top_left": [
+        80,
+        813
+      ],
+      "bottom_right": [
+        114,
+        847
+      ],
+      "center": [
+        97,
+        830
+      ]
+    },
+    {
+      "score": 1.0,
+      "scale": 1.0,
+      "top_left": [
+        111,
+        808
+      ],
+      "bottom_right": [
+        145,
+        842
+      ],
+      "center": [
+        128,
+        825
+      ]
+    }
+  ],
+  "method": "aip",
+  "ai_mode": "auto",
+  "ai_score": 0.5,
+  "ai_max_angle": 180.0,
+  "ai_speed": "balanced",
+  "ai_params": {},
+  "aip_score": 0.4,
+  "aip_expect": 0,
+  "aip_max_templates": 4,
+  "aip_augment": 16,
+  "aip_variation": 1.0,
+  "aip_seed": 0,
+  "aip_harvest": true,
+  "pin_limit": 20.0,
+  "position_check": "relation",
+  "relation_limit": 8.0
+}

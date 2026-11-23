@@ -15,7 +15,7 @@ qr:
   scene_timeout_s: 3.0
   min_agree: 2
   trigger_wait_s: 60
-  max_tries: 10
+  max_tries: 3
   retry_delay_s: 1.5
   save_failed: true
 mes_upload:

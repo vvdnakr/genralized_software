@@ -1,0 +1,59 @@
+# =============================================================================
+#  Vision Suite (genralized_software) - Python requirements
+#
+#  Install:   pip install -r requirements.txt
+#  Python:    3.9 or newer (3.10 / 3.11 recommended)
+#
+#  IMPORTANT - OpenCV:
+#    * Install ONLY opencv-contrib-python. Uninstall opencv-python /
+#      opencv-python-headless first; having two OpenCV packages breaks cv2:
+#          pip uninstall -y opencv-python opencv-python-headless opencv-contrib-python
+#    * Stay on OpenCV 4.x (<5). OpenCV 5 removed what this software needs:
+#        - HOGDescriptor          -> AI detection (fewshot_detector.py)
+#        - Caffe model loading    -> WeChat QR CNN models (qr_reader.py,
+#                                    wechat_models/*.prototxt / *.caffemodel)
+# =============================================================================
+
+# --- core: image processing, detection, maths -------------------------------
+numpy>=1.23
+opencv-contrib-python>=4.8,<5        # cv2 + wechat_qrcode, dnn, SIFT, ArUco QR
+scipy>=1.10                          # fewshot_detector.py, advanced_template.py (FFT, KD-tree)
+
+# --- user interface ----------------------------------------------------------
+PyQt6>=6.5                           # main UI, Camera Setup, kiosk lock (incl. QtMultimedia for USB cameras)
+
+# --- config, system, network -------------------------------------------------
+PyYAML>=6.0                          # models/*.yaml (app config, comm, MES)
+psutil>=5.9                          # system health in ui_pyqt6_improved.py
+requests>=2.31                       # mes_client.py (MES REST API)
+python-snap7>=1.3                    # plc_s7.py (Siemens S7 PLC, port 102)
+pexpect>=4.8 ; sys_platform != "win32"   # comunication.py (IP change via sudo, Linux only)
+
+# --- QR code readers (qr_reader.py) ------------------------------------------
+# OpenCV WeChat + OpenCV QR are always available through opencv-contrib.
+# These two add more decoders; the reader works without them but is more
+# reliable with them.
+pyzbar>=0.1.9                        # ZBar decoder  (Linux: sudo apt install libzbar0)
+zxing-cpp>=2.2                       # ZXing-C++ decoder
+
+# --- cameras -----------------------------------------------------------------
+pypylon>=3.0                         # Basler cameras (basler_cam.py) - pylon runtime is inside the wheel
+
+# =============================================================================
+#  NOT installed by pip - set up separately
+# -----------------------------------------------------------------------------
+#  MindVision SDK     mvsdk.py is only the Python wrapper; install the
+#                     MindVision camera SDK / driver from the vendor
+#                     (libMVSDK.so on Linux, MVCAMSDK*.dll on Windows).
+#  WeChat QR models   folder "wechat_models" (or wechat_models.zip) next to
+#                     qr_reader.py: detect.prototxt, detect.caffemodel,
+#                     sr.prototxt, sr.caffemodel
+#
+#  Linux (Ubuntu) system packages:
+#      sudo apt install libzbar0        # pyzbar
+#      sudo apt install python3-tk      # top_textfield.py (tkinter)
+#      sudo apt install v4l-utils       # USB camera controls (v4l2-ctl)
+#      sudo apt install wmctrl xdotool  # kiosk lock: keep window in front
+#      sudo apt install libxcb-cursor0  # PyQt6 on X11 (if the UI will not start)
+#  Kiosk lock works fully only in an X11 session ("Ubuntu on Xorg").
+# =============================================================================

@@ -1,3 +1,4 @@
+protocol: siemens_s7
 connection:
   ip: 192.168.0.50
   port: 2000
@@ -5,3 +6,16 @@ handshake:
   enabled: true
   ping: PING
   reply: PONG
+s7:
+  ip: 192.168.0.1
+  rack: 0
+  slot: 1
+  port: 102
+  poll_ms: 20
+  select_on_connect: true
+  reset_outputs: false
+  heartbeat:
+    address: ''
+    period_s: 0.5
+    max: 100
+    only_camera_ok: true

@@ -1,0 +1,413 @@
+2026-11-20 14:48:07 | EVT | data buffer: 1 file(s) older than 2 day(s) deleted
+2026-11-20 14:48:08 | EVT | communication ENABLED
+2026-11-20 14:48:08 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 14:48:11 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 14:48:12 | EVT | UI LOCKED (operator mode)
+2026-11-20 14:48:12 | EVT | keyboard and mouse locked to the program window
+2026-11-20 14:48:14 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 14:48:17 | EVT | keyboard and mouse free again
+2026-11-20 14:48:17 | EVT | MASTER mode opened
+2026-11-20 14:48:17 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 14:48:20 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 14:48:23 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 14:48:26 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 14:48:29 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 14:48:32 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 14:48:35 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 14:48:38 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 14:48:41 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 14:48:44 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 14:48:47 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 14:48:49 | ERR | Ethernet NOT connected
+2026-11-20 14:48:50 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 14:48:51 | EVT | Ethernet connection restored
+2026-11-20 14:48:53 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 14:48:56 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 14:48:59 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 14:49:02 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 14:49:05 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 14:49:08 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 14:49:11 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 14:49:14 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 14:49:17 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 14:49:20 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 14:49:23 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 14:49:26 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 14:49:29 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 14:49:32 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 14:49:35 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 14:49:38 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 14:49:41 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 14:49:44 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 14:49:47 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 14:49:50 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 14:49:53 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 14:49:56 | EVT | listening on 192.168.0.50:2000
+2026-11-20 14:50:25 | EVT | model 'yui' selected in UI (no Select-signal configured)
+2026-11-20 14:51:08 | EVT | communication ENABLED
+2026-11-20 14:51:08 | EVT | listening on 192.168.0.50:2000
+2026-11-20 14:51:11 | EVT | UI LOCKED (operator mode)
+2026-11-20 14:51:12 | EVT | keyboard and mouse locked to the program window
+2026-11-20 14:51:15 | EVT | keyboard and mouse free again
+2026-11-20 14:51:15 | EVT | MASTER mode opened
+2026-11-20 14:51:19 | EVT | model 'yui' selected in UI (no Select-signal configured)
+2026-11-20 14:51:19 | ERR | no client connected
+2026-11-20 14:52:01 | EVT | communication DISABLED
+2026-11-20 14:56:29 | EVT | communication ENABLED
+2026-11-20 14:56:29 | EVT | listening on 192.168.0.50:2000
+2026-11-20 14:56:30 | EVT | UI LOCKED (operator mode)
+2026-11-20 14:56:31 | EVT | keyboard and mouse locked to the program window
+2026-11-20 14:56:36 | EVT | keyboard and mouse free again
+2026-11-20 14:56:36 | EVT | MASTER mode opened
+2026-11-20 14:56:40 | EVT | model 'yui' selected in UI (no Select-signal configured)
+2026-11-20 14:56:40 | ERR | no client connected
+2026-11-20 14:57:09 | EVT | communication DISABLED
+2026-11-20 14:57:19 | EVT | communication ENABLED
+2026-11-20 14:57:19 | EVT | listening on 192.168.0.50:2000
+2026-11-20 14:57:20 | EVT | UI LOCKED (operator mode)
+2026-11-20 14:57:20 | EVT | keyboard and mouse locked to the program window
+2026-11-20 14:57:24 | EVT | keyboard and mouse free again
+2026-11-20 14:57:24 | EVT | MASTER mode opened
+2026-11-20 14:57:29 | EVT | model 'yui' selected in UI (no Select-signal configured)
+2026-11-20 14:57:29 | ERR | no client connected
+2026-11-20 14:58:31 | EVT | communication DISABLED
+2026-11-20 15:18:52 | EVT | communication ENABLED
+2026-11-20 15:18:52 | EVT | listening on 192.168.0.50:2000
+2026-11-20 15:18:53 | EVT | UI LOCKED (operator mode)
+2026-11-20 15:18:53 | EVT | keyboard and mouse locked to the program window
+2026-11-20 15:18:59 | EVT | keyboard and mouse free again
+2026-11-20 15:18:59 | EVT | MASTER mode opened
+2026-11-20 15:19:02 | ERR | no client connected
+2026-11-20 15:19:05 | EVT | model 'yui' selected in UI (no Select-signal configured)
+2026-11-20 15:20:15 | EVT | communication DISABLED
+2026-11-20 15:21:21 | EVT | communication ENABLED
+2026-11-20 15:21:21 | EVT | listening on 192.168.0.50:2000
+2026-11-20 15:21:22 | EVT | model 'yui' selected in UI (no Select-signal configured)
+2026-11-20 15:21:24 | EVT | UI LOCKED (operator mode)
+2026-11-20 15:21:24 | EVT | keyboard and mouse locked to the program window
+2026-11-20 15:21:27 | EVT | keyboard and mouse free again
+2026-11-20 15:21:27 | EVT | MASTER mode opened
+2026-11-20 15:21:31 | ERR | no client connected
+2026-11-20 15:21:43 | EVT | communication DISABLED
+2026-11-20 15:21:43 | EVT | listener stopped
+2026-11-20 15:45:36 | EVT | communication ENABLED
+2026-11-20 15:45:36 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:45:39 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:45:40 | EVT | UI LOCKED (operator mode)
+2026-11-20 15:45:40 | EVT | keyboard and mouse locked to the program window
+2026-11-20 15:45:42 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:45:44 | EVT | keyboard and mouse free again
+2026-11-20 15:45:44 | EVT | MASTER mode opened
+2026-11-20 15:45:45 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:45:47 | EVT | model 'yui' selected in UI (no Select-signal configured)
+2026-11-20 15:45:48 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:45:52 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:45:55 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:45:58 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:46:01 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:46:04 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:46:07 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:46:10 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:46:13 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:46:16 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:46:19 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:46:22 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:46:25 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:46:28 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:46:31 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:46:34 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:46:38 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:46:41 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:46:44 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:46:47 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:46:50 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:46:53 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:46:56 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:46:59 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:47:02 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:47:05 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:47:08 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:47:11 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:47:14 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:47:17 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:47:20 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:47:23 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:47:27 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:47:30 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:47:33 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:47:36 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:47:39 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:47:42 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:47:45 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:47:48 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:47:51 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:47:54 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:47:57 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:48:00 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:48:04 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:48:07 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:48:10 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:48:13 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:48:16 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:48:19 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:48:22 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:48:25 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:48:28 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:48:31 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:48:34 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:48:37 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:48:40 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:48:43 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:48:47 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:48:50 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:48:53 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:48:56 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:48:59 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:49:02 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:49:05 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:49:08 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:49:11 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:49:14 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:49:17 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:49:20 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:49:23 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:49:26 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:49:30 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:49:33 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:49:36 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:49:39 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:49:42 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:49:45 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:49:48 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:49:51 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:49:54 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:49:57 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:50:00 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:50:03 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:50:06 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:50:10 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:50:13 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:50:16 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:50:19 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:50:22 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:50:25 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:50:28 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:50:29 | EVT | cycle complete on model 'yui': OK
+2026-11-20 15:50:31 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:50:34 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:50:37 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:50:40 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:50:43 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:50:46 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:50:47 | EVT | cycle complete on model 'yui': NG
+2026-11-20 15:50:49 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:50:52 | EVT | cycle complete on model 'yui': NG
+2026-11-20 15:50:52 | EVT | light changed in scene 'ert': The picture is 28% brighter than when the model was made (limit 20%).
+2026-11-20 15:50:52 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:50:55 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:50:58 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:51:01 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:51:04 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:51:07 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:51:11 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:51:14 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:51:17 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:51:20 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:51:23 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:51:26 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:51:29 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:51:32 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:51:35 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:51:38 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:51:41 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:51:44 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:51:47 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:51:50 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:51:53 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:51:56 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:51:59 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:52:02 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:52:04 | EVT | UI LOCKED (operator mode)
+2026-11-20 15:52:05 | EVT | keyboard and mouse locked to the program window
+2026-11-20 15:52:05 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:52:08 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:52:11 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:52:15 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:52:18 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:52:21 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:52:24 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:52:27 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:52:30 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:52:33 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:52:36 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:52:39 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:52:42 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:52:45 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:52:48 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:52:51 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:52:54 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:52:57 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:53:00 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:53:03 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:53:07 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:53:10 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:53:13 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:53:16 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:53:17 | EVT | keyboard and mouse free again
+2026-11-20 15:53:17 | EVT | MASTER mode opened
+2026-11-20 15:53:19 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:53:22 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:53:24 | EVT | cycle complete on model 'yui': NG
+2026-11-20 15:53:25 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:53:26 | EVT | BUSY — trigger ('parent', 'ert') ignored
+2026-11-20 15:53:28 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:53:28 | EVT | cycle complete on model 'yui': NG
+2026-11-20 15:53:31 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:53:34 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:53:37 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:53:40 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:53:43 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:53:46 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:53:49 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:53:52 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:53:55 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:53:58 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:54:01 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:54:05 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:54:08 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:54:11 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:54:11 | EVT | cycle complete on model 'yui': NG
+2026-11-20 15:54:14 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:54:17 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:54:20 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:54:23 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:54:26 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:54:29 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:54:32 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:54:35 | EVT | UI LOCKED (operator mode)
+2026-11-20 15:54:35 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:54:35 | EVT | keyboard and mouse locked to the program window
+2026-11-20 15:54:38 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:54:41 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:54:44 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:54:47 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:54:50 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:54:53 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:54:57 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:55:00 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:55:03 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:55:06 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:55:09 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:55:12 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:55:15 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:55:18 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:55:21 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:55:24 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:55:27 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:55:30 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:55:33 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:55:36 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:55:39 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:55:42 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:55:45 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:55:49 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:55:52 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:55:55 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:55:58 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:55:59 | EVT | keyboard and mouse free again
+2026-11-20 15:55:59 | EVT | MASTER mode opened
+2026-11-20 15:56:01 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 15:56:02 | EVT | communication DISABLED
+2026-11-20 16:08:07 | EVT | communication ENABLED
+2026-11-20 16:08:07 | EVT | listening on 192.168.0.50:2000
+2026-11-20 16:08:17 | ERR | no client connected
+2026-11-20 16:08:34 | EVT | UI LOCKED (operator mode)
+2026-11-20 16:08:34 | EVT | keyboard and mouse locked to the program window
+2026-11-20 16:09:34 | EVT | keyboard and mouse free again
+2026-11-20 16:09:34 | EVT | MASTER mode opened
+2026-11-20 16:09:42 | EVT | model 'yui' selected in UI (no Select-signal configured)
+2026-11-20 16:09:43 | ERR | Camera NOT connected: No camera found.
+Please check the camera cable and power.
+2026-11-20 16:10:45 | EVT | Camera connection restored
+2026-11-20 16:11:19 | EVT | communication DISABLED
+2026-11-20 16:12:13 | EVT | communication ENABLED
+2026-11-20 16:12:13 | EVT | listening on 192.168.0.50:2000
+2026-11-20 16:12:23 | ERR | no client connected
+2026-11-20 16:12:38 | EVT | UI LOCKED (operator mode)
+2026-11-20 16:12:38 | EVT | keyboard and mouse locked to the program window
+2026-11-20 16:12:42 | EVT | model 'yui' selected in UI (no Select-signal configured)
+2026-11-20 16:12:42 | ERR | Camera NOT connected: No camera found.
+Please check the camera cable and power.
+2026-11-20 16:12:49 | EVT | keyboard and mouse free again
+2026-11-20 16:12:49 | EVT | MASTER mode opened
+2026-11-20 16:12:54 | EVT | Camera connection restored
+2026-11-20 16:14:34 | EVT | UI LOCKED (operator mode)
+2026-11-20 16:14:35 | EVT | keyboard and mouse locked to the program window
+2026-11-20 16:14:45 | EVT | keyboard and mouse free again
+2026-11-20 16:14:45 | EVT | MASTER mode opened
+2026-11-20 16:22:13 | EVT | communication DISABLED
+2026-11-20 16:22:13 | EVT | listener stopped
+2026-11-20 16:26:33 | EVT | communication ENABLED
+2026-11-20 16:26:33 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 16:26:36 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 16:26:37 | EVT | UI LOCKED (operator mode)
+2026-11-20 16:26:37 | EVT | keyboard and mouse locked to the program window
+2026-11-20 16:26:39 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 16:26:42 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 16:26:42 | EVT | keyboard and mouse free again
+2026-11-20 16:26:42 | EVT | MASTER mode opened
+2026-11-20 16:26:45 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 16:26:47 | EVT | model 'yui' selected in UI (no Select-signal configured)
+2026-11-20 16:26:47 | ERR | Camera NOT connected: No camera found.
+Please check the camera cable and power.
+2026-11-20 16:26:48 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 16:26:51 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 16:26:54 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 16:26:57 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 16:26:58 | EVT | communication DISABLED
+2026-11-20 16:26:58 | EVT | protocol -> Siemens S7 PLC  (snap7, port 102)
+2026-11-20 16:26:58 | EVT | communication ENABLED (Siemens S7)
+2026-11-20 16:27:03 | ERR | cannot connect to the PLC 192.168.0.1 (TCP connection failed: timed out) - retrying every 3s
+2026-11-20 16:27:59 | EVT | communication DISABLED
+2026-11-20 16:27:59 | EVT | protocol -> TCP server  (text signals)
+2026-11-20 16:27:59 | EVT | communication ENABLED
+2026-11-20 16:27:59 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 16:28:02 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 16:28:05 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 16:28:08 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 16:28:11 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 16:28:14 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 16:28:17 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 16:28:20 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 16:28:23 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 16:28:26 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 16:28:29 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 16:28:32 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 16:28:35 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 16:28:38 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 16:28:41 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 16:28:44 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 16:28:47 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 16:28:50 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 16:28:53 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 16:28:56 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 16:28:59 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 16:29:02 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 16:29:05 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 16:29:08 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 16:29:11 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 16:29:14 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 16:29:17 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 16:29:20 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 16:29:23 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 16:29:26 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 16:29:29 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 16:29:32 | ERR | cannot listen on 192.168.0.50:2000 ([Errno 99] Cannot assign requested address) — retrying in 3s
+2026-11-20 16:29:33 | EVT | communication DISABLED
+2026-11-20 16:29:33 | EVT | protocol -> Siemens S7 PLC  (snap7, port 102)
+2026-11-20 16:29:33 | EVT | communication ENABLED (Siemens S7)
+2026-11-20 16:29:38 | ERR | cannot connect to the PLC 192.168.0.1 (TCP connection failed: timed out) - retrying every 3s
+2026-11-20 17:20:14 | EVT | Camera connection restored
+2026-11-20 17:21:41 | ERR | Ethernet NOT connected
+2026-11-20 17:47:48 | EVT | Ethernet connection restored
+2026-11-20 17:48:24 | EVT | communication DISABLED
