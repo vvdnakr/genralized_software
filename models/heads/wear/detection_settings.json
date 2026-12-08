@@ -1,8 +1,0 @@
-{
-  "distance_threshold": 20,
-  "ng_recovery": {
-    "auto_recheck": true,
-    "popup_enabled": true,
-    "popup_timeout_s": 0
-  }
-}

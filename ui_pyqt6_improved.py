@@ -34,7 +34,7 @@ from PyQt6.QtWidgets import (
     QLineEdit, QTextEdit, QCheckBox, QComboBox, QVBoxLayout, QHBoxLayout,
     QGridLayout, QGroupBox, QMessageBox, QInputDialog, QTreeWidget,
     QTreeWidgetItem, QScrollArea, QSizePolicy, QListWidget, QSlider,
-    QSpinBox)
+    QSpinBox, QTableWidget, QTableWidgetItem, QHeaderView, QDoubleSpinBox)
 
 from vision_detect import (
     METHOD_NORMAL, METHOD_AI, SCALES, AI_SPEEDS, ai_available,
@@ -47,6 +47,14 @@ from vision_detect import (
     aip_store_model, aip_load,
     POS_FIXED, POS_RELATION, POS_BOTH, get_scene_relation,
     set_scene_relation, relation_reference, scene_relation)
+try:                    # Part Train (part_train/ + apply_part_train_patch.py)
+    from vision_detect import METHOD_PT, pt_available
+except ImportError:     # vision_detect.py not patched yet
+    METHOD_PT = "part_train"
+
+    def pt_available():
+        return False, ("Part Train is not set up: run  python "
+                       "apply_part_train_patch.py  next to the program.")
 import ng_recovery as ngr       # NG recheck + Master/Template addition
 from two_point import (
     ParentModelManager,
@@ -2067,6 +2075,50 @@ class CameraFeed:
     @property
     def error(self):
         return self._error
+
+
+# ============================================================================
+# Fast live picture for the SCREEN (CameraHub from camera_calibration.py)
+#   get_frame() copies the FULL camera picture and resizes it on every call;
+#   screens call it every 30 ms, so a big sensor kept the UI thread busy all
+#   the time (and the copy held the camera lock, slowing the camera too).
+#   cam_peek() reads the newest picture WITHOUT a copy (the camera callback
+#   always stores a new array) and resizes it once per NEW picture.
+#   Detection keeps using get_frame() - its pictures do not change.
+# ============================================================================
+def cam_seq(camera):
+    """Number of the newest picture of the camera in use (changes with
+    every new picture)."""
+    try:
+        cam = camera.cam()
+        return (getattr(camera, "_active", None), cam.seq if cam else None)
+    except Exception:                               # an older camera object
+        try:
+            return camera.raw_seq()
+        except Exception:
+            return None
+
+
+def cam_peek(camera):
+    """(key, picture) for DRAWING ONLY - the picture must not be changed
+    (copy it before drawing on it).  key changes with every new picture."""
+    try:
+        cam = camera.cam()
+    except Exception:
+        cam = None
+    if cam is None or not hasattr(cam, "_full"):
+        f = camera.get_frame()                       # fallback: old way
+        return (None if f is None else id(f)), f
+    with cam._lock:                                  # no copy: just the ref
+        full, seq = cam._full, cam.seq
+    key = (getattr(camera, "_active", None), seq,
+           getattr(camera, "frame_scale", 1.0))
+    hit = getattr(camera, "_peek_cache", None)
+    if hit is not None and hit[0] == key:
+        return key, hit[1]
+    img = None if full is None else camera._scaled(full)
+    camera._peek_cache = (key, img)
+    return key, img
 
 
 # ============================================================================
@@ -5018,6 +5070,7 @@ class HeadScreen(BaseScreen):
         self._run_gen = 0            # bumped to throw away a running check
         self._ngr = None             # open NG recovery (NgRecoveryFlow)
         self.view = self.VIEW_LIVE
+        self._live_seq = None          # redraw the live picture now
         self.result_views = {}
         self.result_key = "result"
         self._roi_cache = {}
@@ -7370,7 +7423,11 @@ class HeadScreen(BaseScreen):
         # view waits), so the screen never looks frozen
         if not self.busy or self.view == self.VIEW_LIVE:
             if self.view == self.VIEW_LIVE:
-                frame = self.app.camera.get_frame()
+                seq, frame = cam_peek(self.app.camera)
+                if frame is not None and seq == getattr(self, "_live_seq",
+                                                        None):
+                    return          # no new picture: nothing to redraw
+                self._live_seq = seq
                 if frame is not None:
                     disp = frame
                     # live view is clean: the saved regions are NOT drawn
@@ -7395,6 +7452,7 @@ class HeadScreen(BaseScreen):
 
     # ------------------------------------------------------------------
     def enter_compare(self):
+        self._live_seq = None
         if not self.compare_targets or not self._children_cache:
             Message.info(self, "No master",
                                     "No saved areas yet — nothing to "
@@ -7475,6 +7533,7 @@ class HeadScreen(BaseScreen):
     def back_to_live(self):
         self._view_gen = getattr(self, "_view_gen", 0) + 1
         self.view = self.VIEW_LIVE
+        self._live_seq = None          # redraw the live picture now
         self.result_ctl.setVisible(False)
         self.compare_ctl.setVisible(False)
         self.canvas.fit()
@@ -10259,6 +10318,724 @@ class CameraSetupScreen(BaseScreen):
         super().destroy_screen()
 
 
+# ============================================================================
+# PLC SETUP  -  the easy way to connect a Siemens S7 PLC to ONE model.
+#   1. PLC type + IP  ->  Test connection (says what to fix in TIA Portal)
+#   2. a table of every signal the model needs, already numbered
+#      (byte 0, 2, 4 ...), with the live PLC value and a Test button
+#   3. Save  ->  protocol, connection, heartbeat and every signal field of
+#      the model are written for you (same communication.yaml as by hand)
+#   "Copy DB layout" gives the PLC programmer the matching data block.
+# ============================================================================
+PLC_TYPES = [("S7-1200 / S7-1500 / ET 200SP CPU", 0, 1),
+             ("S7-300", 0, 2),
+             ("S7-400", 0, 3),
+             ("Other (enter rack and slot)", None, None)]
+PLC_DTYPES = ["INT", "BOOL", "BYTE", "DINT"]
+_DT_CODE = {"INT": "W", "BOOL": "X", "BYTE": "B", "DINT": "D", "STRING": "S"}
+_DT_SIZE = {"INT": 2, "BOOL": 1, "BYTE": 1, "DINT": 4, "STRING": 256}
+_CODE_DT = {v: k for k, v in _DT_CODE.items()}
+
+
+def plc_error_hint(err, db=1):
+    """Plain-English fix for a snap7 error text."""
+    e = str(err)
+    low = e.lower()
+    if any(k in low for k in ("unreachable", "timed out", "timeout",
+                              "no route", "connection refused by peer",
+                              "no answer")):
+        return ("The PLC does not answer.  Check: the PLC is on, the cable "
+                "is in, the IP address is right, and this PC is in the same "
+                f"network as the PLC.\n({e})")
+    if "refused" in low or "function not available" in low or \
+            "not available" in low and "item" not in low:
+        return ("The PLC refused the access.  In TIA Portal: CPU properties "
+                "-> Protection & Security -> Connection mechanisms -> tick "
+                "'Permit access with PUT/GET communication', then download "
+                f"the hardware configuration.  Also check rack / slot.\n({e})")
+    if "out of range" in low or "item not available" in low:
+        return (f"DB{db} does not exist, is too short or uses optimized "
+                f"access.  In TIA Portal: DB{db} -> Properties -> Attributes "
+                "-> untick 'Optimized block access', make it as long as the "
+                f"layout (Copy DB layout), download.\n({e})")
+    if "snap7" in low and "install" in low:
+        return e
+    return e
+
+
+class PlcSetupDialog(QDialog):
+    COLS = ["Use", "Signal", "Direction", "Type", "Byte", "Bit",
+            "Value / OK", "NG", "PLC now", "Test"]
+
+    def __init__(self, master, app, head):
+        super().__init__(master)
+        self.app, self.head = app, head
+        self.cfg = CommConfig(app.heads, head)
+        self.s7 = app.comm_settings.data["s7"]
+        self.link = None
+        self.rows = []
+        self.setWindowTitle(f"PLC Setup  -  {head}")
+        self.resize(1180, 760)
+        self.setStyleSheet(
+            f"QDialog {{ background: {C_BG}; }} QLabel {{ color: #e8eaf6; }}"
+            "QTableWidget { background: #0f1228; color: #e8eaf6;"
+            " gridline-color: #2a2f55; }"
+            "QHeaderView::section { background: #1b1f40; color: #c8c8d0;"
+            " padding: 4px; border: none; }"
+            "QSpinBox, QComboBox, QLineEdit { background: #1b1f40;"
+            " color: white; border: 1px solid #2f3566; border-radius: 4px;"
+            " padding: 2px 4px; }"
+            "QCheckBox { color: #e8eaf6; }")
+        root = QVBoxLayout(self)
+        root.setContentsMargins(14, 10, 14, 10)
+
+        # ---- 1. connection ---------------------------------------------------
+        t1 = QLabel("1.  Connect to the PLC")
+        t1.setStyleSheet("font-size: 13pt; font-weight: bold;")
+        root.addWidget(t1)
+        r1 = QHBoxLayout()
+        r1.addWidget(QLabel("PLC type"))
+        self.ptype = QComboBox()
+        for name, _, _ in PLC_TYPES:
+            self.ptype.addItem(name)
+        r1.addWidget(self.ptype)
+        r1.addWidget(QLabel("IP address"))
+        self.ip = QLineEdit(str(self.s7.get("ip", "")))
+        self.ip.setFixedWidth(140)
+        self.ip.setPlaceholderText("172.17.21.10")
+        r1.addWidget(self.ip)
+        r1.addWidget(QLabel("Rack"))
+        self.rack = QSpinBox()
+        self.rack.setRange(0, 7)
+        self.rack.setValue(int(self.s7.get("rack", 0)))
+        r1.addWidget(self.rack)
+        r1.addWidget(QLabel("Slot"))
+        self.slot = QSpinBox()
+        self.slot.setRange(0, 31)
+        self.slot.setValue(int(self.s7.get("slot", 1)))
+        r1.addWidget(self.slot)
+        r1.addWidget(QLabel("Data block  DB"))
+        self.db = QSpinBox()
+        self.db.setRange(1, 65535)
+        r1.addWidget(self.db)
+        r1.addWidget(styled_btn(self, "Test connection", self.test_connection,
+                                color="#3b6ef5"))
+        r1.addStretch()
+        root.addLayout(r1)
+        self.conn_lbl = QLabel("Not tested yet.")
+        self.conn_lbl.setWordWrap(True)
+        self.conn_lbl.setStyleSheet(f"color: {C_MUTED};")
+        root.addWidget(self.conn_lbl)
+        self.ptype.currentIndexChanged.connect(self._ptype_changed)
+        self._ptype_from_rack_slot()
+
+        # ---- 2. signals ------------------------------------------------------
+        t2r = QHBoxLayout()
+        t2 = QLabel(f"2.  Signals of model '{head}'")
+        t2.setStyleSheet("font-size: 13pt; font-weight: bold;")
+        t2r.addWidget(t2)
+        t2r.addStretch()
+        t2r.addWidget(styled_btn(self, "Number automatically", self.auto_number,
+                                 color="#845ef7"))
+        t2r.addWidget(styled_btn(self, "Copy DB layout for the PLC programmer",
+                                 self.copy_layout, color="#44444e"))
+        root.addLayout(t2r)
+        info = QLabel("All signals are words in ONE data block.  'Direction' "
+                      "says who writes it.  Inputs start the action when the "
+                      "PLC writes the value shown; outputs are written by "
+                      "this PC.  Untick a signal you do not need (only where "
+                      "a tick box is shown).  Other models can use the same "
+                      "layout: only 'Model number' must differ.")
+        info.setWordWrap(True)
+        info.setStyleSheet(f"color: {C_MUTED}; font-size: 9pt;")
+        root.addWidget(info)
+        self.table = QTableWidget(0, len(self.COLS))
+        self.table.setHorizontalHeaderLabels(self.COLS)
+        self.table.verticalHeader().setVisible(False)
+        hh = self.table.horizontalHeader()
+        for i in range(len(self.COLS)):
+            hh.setSectionResizeMode(i, QHeaderView.ResizeMode.ResizeToContents)
+        hh.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        root.addWidget(self.table, stretch=1)
+
+        # ---- 3. save ---------------------------------------------------------
+        r3 = QHBoxLayout()
+        self.chk_on = QCheckBox("Switch the PLC connection ON after saving")
+        self.chk_on.setChecked(True)
+        r3.addWidget(self.chk_on)
+        self.msg = QLabel("")
+        self.msg.setWordWrap(True)
+        r3.addWidget(self.msg, stretch=1)
+        r3.addWidget(styled_btn(self, "Cancel", self.reject, color="#44444e"))
+        r3.addWidget(styled_btn(self, "Save", self.save, color="#2f9e44"))
+        root.addLayout(r3)
+
+        self._from_model = None
+        self._build_rows()
+        if self._from_model:
+            self.msg.setText(f"New model: the layout of model "
+                             f"'{self._from_model}' was copied (same PLC "
+                             "words).  Check the model number, then Save.")
+            self.msg.setStyleSheet("color: #ffd43b;")
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self._live)
+        self._timer.start(400)
+
+    # -- connection -------------------------------------------------------------
+    def _ptype_changed(self, i):
+        _, rack, slot = PLC_TYPES[i]
+        other = rack is None
+        self.rack.setEnabled(other)
+        self.slot.setEnabled(other)
+        if not other:
+            self.rack.setValue(rack)
+            self.slot.setValue(slot)
+
+    def _ptype_from_rack_slot(self):
+        rs = (self.rack.value(), self.slot.value())
+        for i, (_, r, s) in enumerate(PLC_TYPES):
+            if (r, s) == rs:
+                self.ptype.setCurrentIndex(i)
+                self._ptype_changed(i)
+                return
+        self.ptype.setCurrentIndex(len(PLC_TYPES) - 1)
+        self._ptype_changed(len(PLC_TYPES) - 1)
+
+    def _say_conn(self, text, ok):
+        self.conn_lbl.setText(text)
+        self.conn_lbl.setStyleSheet(f"color: {C_OK if ok else C_NG};")
+
+    def test_connection(self):
+        ip = self.ip.text().strip()
+        if not ip:
+            self._say_conn("Enter the IP address of the PLC first.", False)
+            return
+        self._close_link()
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            link = plc_s7.S7Link()
+            try:
+                link.connect(ip, self.rack.value(), self.slot.value())
+            except Exception as e:
+                self._say_conn(plc_error_hint(e, self.db.value()), False)
+                return
+            need = max(2, self._layout_end())
+            try:
+                link.read_many([plc_s7.Addr(self.db.value(), "B", need - 1)])
+            except Exception as e:
+                self._say_conn("Connected to the PLC, but reading "
+                               f"DB{self.db.value()} failed:\n"
+                               + plc_error_hint(e, self.db.value()), False)
+                link.disconnect()
+                return
+            self.link = link
+            self._say_conn(f"Connected to {ip}.  DB{self.db.value()} can be "
+                           f"read ({need} bytes).  The 'PLC now' column "
+                           "shows the live values.", True)
+        finally:
+            QApplication.restoreOverrideCursor()
+
+    def _close_link(self):
+        if self.link is not None:
+            self.link.disconnect()
+            self.link = None
+
+    def done(self, r):
+        self._timer.stop()
+        self._close_link()
+        super().done(r)
+
+    # -- the signal list ----------------------------------------------------------
+    def _specs(self):
+        """Every signal this model needs: (key, label, dir, kind, optional)."""
+        d = self.cfg.data
+        out = [("hb", "Heartbeat  (PC counts 1..100, PLC sees the PC is alive)",
+                "out", "counter", True),
+               ("sel", "Model number  (PLC selects this model)", "in",
+                "select", False),
+               ("model", "Model result  (all scenes)", "out", "result",
+                False)]
+        for p, pc in d["parents"].items():
+            out += [(f"trig/{p}", f"Scene '{p}'  -  start inspection",
+                     "in", "trigger", False),
+                    (f"ack/{p}", f"Scene '{p}'  -  picture taken (ACK)",
+                     "out", "single", True),
+                    (f"res/{p}", f"Scene '{p}'  -  result", "out", "result",
+                     False)]
+            for c in pc["children"]:
+                out.append((f"area/{p}/{c}", f"      area '{c}'  -  result",
+                            "out", "result", True))
+        if self.cfg.qr_required():
+            out += [("qr_req", "QR  -  read request to PLC (REQ)", "out",
+                     "single", False),
+                    ("qr_trig", "QR  -  PLC says: read now (TRIGGER)", "in",
+                     "trigger", False),
+                    ("qr_res", "QR  -  read result", "out", "result", False)]
+        out.append(("text", "Part barcode / QR text  (STRING[254])", "out",
+                    "text", True))
+        return out
+
+    def _existing(self):
+        """What the model already has, as {key: (Addr, v1, v2, used)}."""
+        d, ex = self.cfg.data, {}
+
+        def cond(key, text, ack_key=None):
+            try:
+                c = plc_s7.parse_condition(text)
+            except ValueError:
+                return
+            ex[key] = (c.addr, c.value, None, True)
+            if ack_key:
+                ex[ack_key] = ((c.ack[0][0], c.ack[0][1], None, True)
+                               if c.ack else (None, 1, None, False))
+
+        def res(key, ok, ng):
+            try:
+                a, v1 = plc_s7.parse_writes(ok)[0]
+                b, v2 = plc_s7.parse_writes(ng)[0]
+            except (ValueError, IndexError):
+                return
+            if a.key == b.key:
+                ex[key] = (a, v1, v2, True)
+
+        def single(key, text):
+            try:
+                a, v = plc_s7.parse_writes(text)[0]
+                ex[key] = (a, v, None, True)
+            except (ValueError, IndexError):
+                pass
+        cond("sel", d["head"].get("SELECT"))
+        res("model", d["head"].get("OK"), d["head"].get("NG"))
+        for p, pc in d["parents"].items():
+            cond(f"trig/{p}", pc.get("PLC"), f"ack/{p}")
+            res(f"res/{p}", pc.get("OK"), pc.get("NG"))
+            for c, cc in pc["children"].items():
+                if not pc.get("area_wise", True):
+                    ex[f"area/{p}/{c}"] = (None, 1, 2, False)
+                else:
+                    res(f"area/{p}/{c}", cc.get("OK"), cc.get("NG"))
+        single("qr_req", d["qr"].get("REQ"))
+        cond("qr_trig", d["qr"].get("TRIGGER"))
+        res("qr_res", d["qr"].get("OK"), d["qr"].get("NG"))
+        hb = str(self.s7["heartbeat"].get("address", "") or "")
+        try:
+            if hb:
+                ex["hb"] = (plc_s7.parse_addr(hb), 0, None, True)
+            elif self.app.engine.protocol == "siemens_s7":
+                ex["hb"] = (None, 0, None, False)   # switched off on purpose
+        except ValueError:
+            pass
+        pre = str(self.app.heads.get_scanner(self.head).get("prefix", ""))
+        try:
+            ex["text"] = (plc_s7.parse_addr(pre.rstrip("=")), 0, None, True) \
+                if pre.endswith("=") else (None, 0, None, False)
+        except ValueError:
+            ex["text"] = (None, 0, None, False)
+        return ex
+
+    def _build_rows(self):
+        specs = self._specs()
+        ex = self._existing()
+        dbs = [v[0].db for v in ex.values() if v[0] is not None]
+        self.db.setValue(dbs[0] if dbs else 1)
+        heads = self.app.heads.list_heads()
+        job = (heads.index(self.head) + 1) if self.head in heads else 1
+        self.table.setRowCount(len(specs))
+        for i, (key, label, dirn, kind, optional) in enumerate(specs):
+            r = {"key": key, "dir": dirn, "kind": kind, "label": label,
+                 "optional": optional}
+            use = QCheckBox()
+            use.setChecked(True)
+            if not optional:
+                use.setEnabled(False)
+            r["use"] = use
+            box = QWidget()
+            bl = QHBoxLayout(box)
+            bl.setContentsMargins(6, 0, 0, 0)
+            bl.addWidget(use)
+            self.table.setCellWidget(i, 0, box)
+            it = QTableWidgetItem(label)
+            it.setFlags(Qt.ItemFlag.ItemIsEnabled)
+            self.table.setItem(i, 1, it)
+            dt = QTableWidgetItem("PLC  ->  PC" if dirn == "in"
+                                  else "PC  ->  PLC")
+            dt.setFlags(Qt.ItemFlag.ItemIsEnabled)
+            dt.setForeground(QColor("#74c0fc" if dirn == "in" else "#ffd43b"))
+            self.table.setItem(i, 2, dt)
+            if kind == "text":
+                typ = QComboBox()
+                typ.addItem("STRING")
+                typ.setEnabled(False)
+            else:
+                typ = QComboBox()
+                typ.addItems(PLC_DTYPES)
+            r["type"] = typ
+            self.table.setCellWidget(i, 3, typ)
+            byte, bit = QSpinBox(), QSpinBox()
+            byte.setRange(0, 65534)
+            bit.setRange(0, 7)
+            r["byte"], r["bit"] = byte, bit
+            self.table.setCellWidget(i, 4, byte)
+            self.table.setCellWidget(i, 5, bit)
+            v1 = QSpinBox()
+            v1.setRange(-32768, 65535)
+            r["v1"] = v1
+            v2 = None
+            if kind == "result":
+                v2 = QSpinBox()
+                v2.setRange(-32768, 65535)
+                self.table.setCellWidget(i, 7, v2)
+            r["v2"] = v2
+            if kind in ("counter", "text"):
+                v1.setEnabled(False)
+                v1.setSpecialValueText(" ")
+                v1.setMinimum(-32768)
+                v1.setValue(-32768)
+            self.table.setCellWidget(i, 6, v1)
+            live = QLabel("")
+            live.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            r["live"] = live
+            self.table.setCellWidget(i, 8, live)
+            if dirn == "out" and kind not in ("counter", "text"):
+                tb = QWidget()
+                tl = QHBoxLayout(tb)
+                tl.setContentsMargins(2, 0, 2, 0)
+                if kind == "result":
+                    for name, w in (("OK", v1), ("NG", v2)):
+                        b = QPushButton(name)
+                        b.setFixedWidth(40)
+                        b.clicked.connect(lambda _=False, rr=r, ww=w:
+                                          self.test_write(rr, ww.value()))
+                        tl.addWidget(b)
+                else:
+                    b = QPushButton("Write")
+                    b.clicked.connect(lambda _=False, rr=r:
+                                      self.test_write(rr, rr["v1"].value()))
+                    tl.addWidget(b)
+                b0 = QPushButton("0")
+                b0.setFixedWidth(30)
+                b0.setToolTip("Write 0 (clear)")
+                b0.clicked.connect(lambda _=False, rr=r: self.test_write(rr, 0))
+                tl.addWidget(b0)
+                self.table.setCellWidget(i, 9, tb)
+            # defaults ...
+            if kind == "select":
+                v1.setValue(job)
+            elif kind == "trigger":
+                v1.setValue(1)
+            elif kind == "single":
+                v1.setValue(1)
+            elif kind == "result":
+                v1.setValue(1)
+                v2.setValue(2)
+            if key == "text":
+                use.setChecked(False)
+            # ... or what is saved
+            if key in ex:
+                a, e1, e2, used = ex[key]
+                use.setChecked(bool(used))
+                if a is not None:
+                    typ.setCurrentText(_CODE_DT.get(a.kind, "INT"))
+                    byte.setValue(a.start)
+                    bit.setValue(a.bit)
+                    if kind not in ("counter", "text"):
+                        v1.setValue(int(e1))
+                        if v2 is not None and e2 is not None:
+                            v2.setValue(int(e2))
+            r["has_addr"] = key in ex and ex[key][0] is not None
+            typ.currentTextChanged.connect(lambda _t, rr=r: self._row_state(rr))
+            use.toggled.connect(lambda on, rr=r: self._use_toggled(rr, on))
+            self.rows.append(r)
+            self._row_state(r)
+        own = [k for k, v in ex.items() if k != "hb" and v[0] is not None]
+        if not own:
+            self._copy_layout_of_other_model()
+        missing = [r for r in self._used() if not r["has_addr"]]
+        if missing:
+            if len(missing) == len(self._used()):
+                self.auto_number()         # nothing anywhere: a clean layout
+            else:
+                self._number_after(missing)
+        self._check()
+
+    def _copy_layout_of_other_model(self):
+        """A new model takes the addresses of a model that is already set
+        up: same scene = same bytes (one PLC program for every model).
+        Only the model number is this model's own."""
+        for h in self.app.heads.list_heads():
+            if h == self.head:
+                continue
+            other = PlcSetupDialog.__new__(PlcSetupDialog)
+            other.app, other.head, other.s7 = self.app, h, self.s7
+            other.cfg = CommConfig(self.app.heads, h)
+            ex = other._existing()
+            if not any(k != "hb" and v[0] is not None for k, v in ex.items()):
+                continue
+            for r in self.rows:
+                v = ex.get(r["key"])
+                if v is None or r["key"] == "hb":
+                    continue
+                if v[0] is None:                  # switched off there too
+                    if not v[3] and r["optional"]:
+                        r["use"].setChecked(False)
+                    continue
+                a, e1, e2, used = v
+                self.db.setValue(a.db)
+                r["use"].setChecked(bool(used))
+                r["type"].setCurrentText(_CODE_DT.get(a.kind, "INT"))
+                r["byte"].setValue(a.start)
+                r["bit"].setValue(a.bit)
+                if r["kind"] not in ("counter", "text", "select"):
+                    r["v1"].setValue(int(e1))
+                    if r["v2"] is not None and e2 is not None:
+                        r["v2"].setValue(int(e2))
+                r["has_addr"] = True
+            self._from_model = h
+            return
+
+    def _number_after(self, rows):
+        """Give `rows` free bytes after everything already placed."""
+        placed = [r for r in self._used() if r["has_addr"]]
+        pos = max([self._addr(r).start + self._addr(r).size for r in placed]
+                  or [0])
+        pos += pos % 2
+        for r in rows:
+            r["byte"].setValue(pos)
+            r["bit"].setValue(0)
+            r["has_addr"] = True
+            pos += max(2, _DT_SIZE[r["type"].currentText()])
+
+    def _row_state(self, r):
+        on = r["use"].isChecked()
+        is_bool = r["type"].currentText() == "BOOL"
+        r["bit"].setEnabled(on and is_bool)
+        for w in ("type", "byte"):
+            r[w].setEnabled(on and not (w == "type" and r["kind"] == "text"))
+        if r["kind"] not in ("counter", "text"):
+            r["v1"].setEnabled(on)
+            r["v1"].setRange(0 if is_bool else -32768, 1 if is_bool else 65535)
+        if r["v2"] is not None:
+            r["v2"].setEnabled(on)
+            r["v2"].setRange(0 if is_bool else -32768, 1 if is_bool else 65535)
+        self._check()
+
+    def _use_toggled(self, r, on):
+        # the areas of one scene go together (all sent, or none)
+        if r["key"].startswith("area/"):
+            scene = r["key"].split("/")[1]
+            for o in self.rows:
+                if o is not r and o["key"].startswith(f"area/{scene}/") \
+                        and o["use"].isChecked() != on:
+                    o["use"].setChecked(on)
+        self._row_state(r)
+
+    # -- addresses ------------------------------------------------------------------
+    def _addr(self, r):
+        t = r["type"].currentText()
+        if t == "STRING":
+            return plc_s7.Addr(self.db.value(), "S", r["byte"].value(),
+                               maxlen=254)
+        return plc_s7.Addr(self.db.value(), _DT_CODE[t], r["byte"].value(),
+                           r["bit"].value() if t == "BOOL" else 0)
+
+    def _used(self):
+        return [r for r in self.rows if r["use"].isChecked()]
+
+    def _layout_end(self):
+        ends = [self._addr(r).start + self._addr(r).size for r in self._used()]
+        return max(ends) if ends else 2
+
+    def auto_number(self):
+        """Bytes 0, 2, 4 ... in the order of the list; the text last."""
+        pos = 0
+        texts = []
+        for r in self._used():
+            if r["kind"] == "text":
+                texts.append(r)
+                continue
+            t = r["type"].currentText()
+            r["byte"].setValue(pos)
+            r["bit"].setValue(0)
+            r["has_addr"] = True
+            pos += max(2, _DT_SIZE[t])
+        for r in texts:
+            r["byte"].setValue(pos)
+            r["has_addr"] = True
+            pos += _DT_SIZE["STRING"]
+        self._check()
+
+    def _check(self):
+        """Mark overlapping addresses red.  Returns the problems."""
+        if not self.rows:
+            return []
+        bad = []
+        used = self._used()
+        spans = []
+        for r in used:
+            a = self._addr(r)
+            spans.append((r, a.start, a.start + a.size,
+                          a.bit if a.kind == "X" else None))
+        clash = set()
+        for i in range(len(spans)):
+            for j in range(i + 1, len(spans)):
+                ri, s1, e1, b1 = spans[i]
+                rj, s2, e2, b2 = spans[j]
+                if s1 < e2 and s2 < e1 and not (
+                        b1 is not None and b2 is not None and b1 != b2):
+                    clash |= {id(ri), id(rj)}
+                    bad.append(f"'{ri['label'].strip()}' and "
+                               f"'{rj['label'].strip()}' use the same bytes")
+        for r in self.rows:
+            r["byte"].setStyleSheet(
+                "background: #5c1d2a;" if id(r) in clash else "")
+        if bad:
+            self.msg.setText("Overlap: " + bad[0] +
+                             "  -  change a byte or press 'Number "
+                             "automatically'.")
+            self.msg.setStyleSheet(f"color: {C_NG};")
+        else:
+            self.msg.setText(f"DB{self.db.value()} needs "
+                             f"{self._layout_end()} bytes.")
+            self.msg.setStyleSheet(f"color: {C_MUTED};")
+        return bad
+
+    # -- live values / test ---------------------------------------------------------
+    def _live(self):
+        self._check()
+        if self.link is None:
+            return
+        rows = self._used()
+        try:
+            vals = self.link.read_many([self._addr(r) for r in rows])
+        except Exception as e:
+            self.link = None
+            self._say_conn("Connection lost: " + plc_error_hint(
+                e, self.db.value()), False)
+            return
+        for r in rows:
+            v = vals.get(self._addr(r).key)
+            txt = (repr(v) if r["kind"] == "text" else
+                   str(int(v)) if isinstance(v, bool) else str(v))
+            r["live"].setText(txt)
+            hit = r["dir"] == "in" and v is not None and \
+                r["kind"] in ("select", "trigger") and \
+                int(v) == r["v1"].value()
+            r["live"].setStyleSheet(
+                f"color: {C_OK}; font-weight: bold;" if hit else "")
+        for r in self.rows:
+            if not r["use"].isChecked():
+                r["live"].setText("")
+
+    def test_write(self, r, value):
+        if self.link is None:
+            self._say_conn("Press 'Test connection' first.", False)
+            return
+        try:
+            a = self._addr(r)
+            self.link.write(a, bool(value) if a.kind == "X" else int(value))
+        except Exception as e:
+            self._say_conn("Write failed: " + plc_error_hint(
+                e, self.db.value()), False)
+
+    # -- DB layout for the PLC programmer ------------------------------------------
+    def copy_layout(self):
+        tia = {"INT": "Int", "BOOL": "Bool", "BYTE": "Byte", "DINT": "DInt",
+               "STRING": "String[254]"}
+        lines = [f"Data block DB{self.db.value()}   (model '{self.head}')",
+                 "Properties -> Attributes: 'Optimized block access' OFF.",
+                 "CPU: 'Permit access with PUT/GET communication' ON.", "",
+                 f"{'Offset':<8}{'Name':<34}{'Type':<13}Written by   Values"]
+        for r in sorted(self._used(), key=lambda r: (self._addr(r).start,
+                                                      self._addr(r).bit)):
+            a = self._addr(r)
+            t = r["type"].currentText()
+            name = re.sub(r"[^A-Za-z0-9]+", "_", r["label"].split("(")[0]
+                          .strip().replace("-", " ")).strip("_")[:32]
+            k = r["kind"]
+            vals = ("counts 1..100" if k == "counter" else
+                    "text" if k == "text" else
+                    f"model {self.head} = {r['v1'].value()}" if k == "select"
+                    else f"{r['v1'].value()} = start" if k == "trigger" else
+                    f"OK = {r['v1'].value()}, NG = {r['v2'].value()}"
+                    if k == "result" else f"{r['v1'].value()}")
+            off = f"{a.start}.{a.bit if a.kind == 'X' else 0}"
+            lines.append(f"{off:<8}"
+                         f"{name:<34}{tia[t]:<13}"
+                         f"{'PLC' if r['dir'] == 'in' else 'PC':<13}{vals}")
+        lines += ["", "The PLC must set the result / ACK words back to 0 "
+                      "itself (e.g. when it drops the start signal)."]
+        text = "\n".join(lines)
+        QApplication.clipboard().setText(text)
+        Message.info(self, "DB layout copied",
+                     "The layout is on the clipboard - paste it into an "
+                     "e-mail or a note for the PLC programmer.\n\n" + text)
+
+    # -- save -----------------------------------------------------------------------------
+    def save(self):
+        ip = self.ip.text().strip()
+        if not ip:
+            self._say_conn("Enter the IP address of the PLC.", False)
+            return
+        if self._check():
+            return
+        R = {r["key"]: r for r in self.rows}
+        on = lambda k: k in R and R[k]["use"].isChecked()     # noqa: E731
+
+        def a(k):
+            return self._addr(R[k]).text
+
+        def val(k, w="v1"):
+            return int(R[k][w].value())
+
+        def res(k):
+            return f"{a(k)}={val(k)}", f"{a(k)}={val(k, 'v2')}"
+        d = self.cfg.data
+        d["head"]["SELECT"] = f"{a('sel')}={val('sel')}"
+        d["head"]["OK"], d["head"]["NG"] = res("model")
+        for p, pc in d["parents"].items():
+            trig = f"{a(f'trig/{p}')}={val(f'trig/{p}')}"
+            if on(f"ack/{p}"):
+                trig += f" > {a(f'ack/{p}')}={val(f'ack/{p}')}"
+            pc["PLC"] = trig
+            pc["OK"], pc["NG"] = res(f"res/{p}")
+            areas = [c for c in pc["children"] if on(f"area/{p}/{c}")]
+            pc["area_wise"] = bool(areas)
+            for c, cc in pc["children"].items():
+                if c in areas:
+                    cc["OK"], cc["NG"] = res(f"area/{p}/{c}")
+        if "qr_req" in R:
+            d["qr"]["REQ"] = f"{a('qr_req')}={val('qr_req')}"
+            d["qr"]["TRIGGER"] = f"{a('qr_trig')}={val('qr_trig')}"
+            d["qr"]["OK"], d["qr"]["NG"] = res("qr_res")
+        self.cfg.save()
+        sc = self.app.heads.get_scanner(self.head)
+        if on("text"):
+            self.app.heads.set_scanner(self.head, prefix=f"{a('text')}=",
+                                       send_to_client=True)
+        elif str(sc.get("prefix", "")).upper().startswith("DB"):
+            self.app.heads.set_scanner(self.head, prefix="")
+        s7 = self.s7
+        s7.update(ip=ip, rack=self.rack.value(), slot=self.slot.value())
+        s7["heartbeat"]["address"] = a("hb") if on("hb") else ""
+        self.app.comm_settings.save()
+        self._close_link()
+        eng = self.app.engine
+        if eng.protocol != "siemens_s7":
+            eng.set_protocol("siemens_s7")
+        elif eng.enabled:
+            eng.stop()
+            eng.start()
+        if self.chk_on.isChecked() and not eng.enabled:
+            eng.start()
+        self.app.comm_log.add("EVT", f"PLC Setup saved for '{self.head}' "
+                                     f"(S7 {ip}, DB{self.db.value()})")
+        self.accept()
+        Message.info(self.parentWidget(), "PLC Setup saved",
+                     f"Model '{self.head}' now talks to the PLC {ip}.\n"
+                     + ("The PLC connection is ON." if eng.enabled else
+                        "Switch the connection ON in the Connection Monitor."))
+
+
 class CommScreen(BaseScreen):
     def __init__(self, master, app, head_name):
         super().__init__(master, app)
@@ -10293,6 +11070,8 @@ class CommScreen(BaseScreen):
             "Connection Monitor.")
         self.proto.c.currentIndexChanged.connect(self._proto_changed)
         top.addWidget(self.proto.c)
+        top.addWidget(styled_btn(self, "PLC Setup (Siemens)",
+                                 self.open_plc_setup, color="#2f9e44"))
         top.addWidget(styled_btn(self, "Connection Monitor",
                                  lambda: CommMonitor(self, app).show(),
                                  color="#845ef7"))
@@ -10335,6 +11114,10 @@ class CommScreen(BaseScreen):
         self.form_lay.setContentsMargins(0, 0, 0, 0)
         body.addWidget(self.form_holder)
         self.refresh_tree(select=("scanner",))
+
+    def open_plc_setup(self):
+        if PlcSetupDialog(self, self.app, self.head).exec():
+            self.app.after(0, lambda: self.app.show_comm(self.head))
 
     def _proto_changed(self, *_):
         proto = self.proto.get()
@@ -11425,13 +12208,16 @@ class BuildParentScreen(BaseScreen):
         self.cmb_method.addItem("Normal detection", METHOD_NORMAL)
         self.cmb_method.addItem("AI detection", METHOD_AI)
         self.cmb_method.addItem("AI image processing (trained)", METHOD_AIP)
+        self.cmb_method.addItem("Part train (deep learning)", METHOD_PT)
         self.cmb_method.setToolTip(
             "Normal: fast, the object must look like the template and not "
             "be turned.\nAI: also finds the object when it is turned, "
             "bigger or smaller, or partly covered.\nAI image processing: "
             "for a fixed scene with small or shiny parts.  The area is the "
             "MASTER, the template is the object; it trains by itself each "
-            "time a master or a template is added.")
+            "time a master or a template is added.\nPart train: teach the "
+            "part with 10+ shots; realistic training pictures are made from "
+            "them and a detection / segmentation model is trained.")
         self.cmb_method.currentIndexChanged.connect(self._method_changed)
         s2.addWidget(self.cmb_method)
         clay2.addWidget(sec2)
@@ -11575,6 +12361,60 @@ class BuildParentScreen(BaseScreen):
         for wdg in (aip_row, aip_row2, self.lbl_aip):
             self._tune_rows.append((wdg, wdg, "aip"))
         self._show_aip()
+        # Part Train: shots -> realistic pictures -> trained model
+        self.btn_pt_open = styled_btn(sec3, "Open Part Train",
+                                      self.open_part_train, color="#8b5cf6")
+        self.btn_pt_open.setToolTip(
+            "Shots of the part, cut-out, background, realistic training "
+            "pictures, review - all in one window.")
+        self.lbl_pt = QLabel("")
+        self.lbl_pt.setWordWrap(True)
+        self.lbl_pt.setStyleSheet("color: #c8c8d0; font-size: 8pt;")
+        s3.addWidget(self.btn_pt_open, r0 + 6, 0, 1, 2)
+        s3.addWidget(self.lbl_pt, r0 + 7, 0, 1, 2)
+        for wdg in (self.btn_pt_open, self.lbl_pt):
+            self._tune_rows.append((wdg, wdg, METHOD_PT))
+        # Part Train: lowest score per object (each object its own value)
+        l_ps = QLabel("Score, all objects")
+        l_ps.setStyleSheet("color: #c8c8d0; font-size: 9pt;")
+        self.sp_pt_all = QDoubleSpinBox()
+        self.sp_pt_all.setRange(0.01, 0.99)
+        self.sp_pt_all.setSingleStep(0.05)
+        self.sp_pt_all.setDecimals(2)
+        self.sp_pt_all.setValue(0.5)
+        self.sp_pt_all.setFixedWidth(72)
+        self.sp_pt_all.setToolTip("Sets the lowest score of EVERY object "
+                                  "below at once.")
+        self.sp_pt_all.valueChanged.connect(self._pt_set_all)
+        s3.addWidget(l_ps, r0 + 8, 0)
+        s3.addWidget(self.sp_pt_all, r0 + 8, 1)
+        self.tbl_pt = QTableWidget(0, 3)
+        self.tbl_pt.setHorizontalHeaderLabels(["Object", "Found", "Lowest"])
+        self.tbl_pt.verticalHeader().setVisible(False)
+        self.tbl_pt.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.tbl_pt.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
+        self.tbl_pt.horizontalHeader().setSectionResizeMode(
+            QHeaderView.ResizeMode.Stretch)
+        self.tbl_pt.setStyleSheet(
+            f"QTableWidget {{ background: {C_FIELD}; color: {C_TEXT};"
+            f" border: 1px solid {C_LINE}; font-size: 9pt; }}"
+            f"QHeaderView::section {{ background: {C_PANEL};"
+            f" color: #c8c8d0; border: none; padding: 3px; }}")
+        self.tbl_pt.setToolTip(
+            "Each object of this area has its own lowest score.  At a run "
+            "an object found with a lower score counts as MISSING (NG).  "
+            "The numbers are the ones on the Test Detect picture.")
+        self.tbl_pt.setFixedHeight(60)
+        s3.addWidget(self.tbl_pt, r0 + 9, 0, 1, 2)
+        self.lbl_pt_sc = QLabel("Test Detect, then set the lowest score of "
+                                "each object.")
+        self.lbl_pt_sc.setWordWrap(True)
+        self.lbl_pt_sc.setStyleSheet("color: #c8c8d0; font-size: 8pt;")
+        s3.addWidget(self.lbl_pt_sc, r0 + 10, 0, 1, 2)
+        self._tune_rows.append((l_ps, self.sp_pt_all, METHOD_PT))
+        for wdg in (self.tbl_pt, self.lbl_pt_sc):
+            self._tune_rows.append((wdg, wdg, METHOD_PT))
+        self._pt_spins = []
         clay2.addWidget(sec3)
         self._area_boxes = [sec, sec2, sec3]
         self._box_roi, self._box_tmpl, self._box_tune = sec, sec2, sec3
@@ -11709,15 +12549,19 @@ class BuildParentScreen(BaseScreen):
 
     def _method_changed(self):
         m = self._method()
-        if m in (METHOD_AI, METHOD_AIP):
-            ok, why = ai_available() if m == METHOD_AI else aip_available()
+        if m in (METHOD_AI, METHOD_AIP, METHOD_PT):
+            ok, why = (ai_available() if m == METHOD_AI else
+                       aip_available() if m == METHOD_AIP else
+                       pt_available())
             if not ok:
                 self.cmb_method.blockSignals(True)
                 self.cmb_method.setCurrentIndex(0)
                 self.cmb_method.blockSignals(False)
                 Message.warn(self, "AI DETECTION NOT INSTALLED"
                              if m == METHOD_AI else
-                             "AI IMAGE PROCESSING NOT INSTALLED", why)
+                             "AI IMAGE PROCESSING NOT INSTALLED"
+                             if m == METHOD_AIP else
+                             "PART TRAIN NOT INSTALLED", why)
                 m = METHOD_NORMAL
         for l, w, kind in self._tune_rows:
             show = kind == "both" or m in kind.split()
@@ -12130,6 +12974,156 @@ class BuildParentScreen(BaseScreen):
     def _area_dir(self, name):
         return os.path.dirname(self.child_manager._paths(name)["config"])
 
+    # -- Part Train -----------------------------------------------------------
+    def _pt_dir(self):
+        if not self.current_child_name:
+            return None
+        return self.child_manager._paths(self.current_child_name)["dir"]
+
+    def _pt_trained(self):
+        d = self._pt_dir()
+        if not d:
+            return False
+        try:
+            from part_train.infer import is_trained
+            return is_trained(d)
+        except Exception:
+            return False
+
+    def _show_pt(self):
+        d = self._pt_dir()
+        if self.reg is None:
+            txt = "Draw and confirm the area first."
+        elif not d or not os.path.isdir(os.path.join(d, "part_train")):
+            txt = ("Not started. Open Part Train: take 10+ shots of the "
+                   "part, mark it, and make the training pictures.")
+        else:
+            try:
+                from part_train.wizard import summary_of
+                txt = summary_of(d)
+            except Exception as e:
+                txt = f"Part Train data cannot be read ({e})"
+            txt += ("  -  model trained" if self._pt_trained() else
+                    "  -  model not trained yet")
+        self.lbl_pt.setText(txt)
+        self.btn_pt_open.setEnabled(self.reg is not None and not self.busy)
+
+    def _pt_default_score(self):
+        """The model's score cutoff (set in Part Train step 8), else 0.5."""
+        try:
+            from part_train.infer import model_info
+            info = model_info(self._pt_dir()) if self._pt_dir() else None
+            return float((info or {}).get("conf", 0.5))
+        except Exception:
+            return 0.5
+
+    def _pt_values(self):
+        return [round(float(s.value()), 3) for s in self._pt_spins]
+
+    def _pt_fill_scores(self, found, values=None):
+        """One row per object: number (as on the picture), score found,
+        lowest score allowed (editable)."""
+        old = self._pt_values()
+        dflt = self._pt_default_score()
+        self.tbl_pt.setRowCount(len(found))
+        self._pt_spins = []
+        for i, sc in enumerate(found):
+            if values is not None and i < len(values) and \
+                    values[i] is not None:
+                v = float(values[i])
+            elif i < len(old):
+                v = old[i]
+            else:
+                v = dflt
+            it = QTableWidgetItem(f"#{i + 1}")
+            it.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.tbl_pt.setItem(i, 0, it)
+            it = QTableWidgetItem("-" if sc is None else f"{float(sc):.2f}")
+            it.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            it.setData(Qt.ItemDataRole.UserRole, sc)
+            self.tbl_pt.setItem(i, 1, it)
+            sp = QDoubleSpinBox()
+            sp.setRange(0.01, 0.99)
+            sp.setSingleStep(0.05)
+            sp.setDecimals(2)
+            sp.setValue(min(0.99, max(0.01, v)))
+            sp.valueChanged.connect(lambda _v: self._pt_color_scores())
+            self.tbl_pt.setCellWidget(i, 2, sp)
+            self._pt_spins.append(sp)
+        self.tbl_pt.setFixedHeight(min(240, 30 + 28 * max(1, len(found))))
+        self._pt_color_scores()
+
+    def _pt_color_scores(self):
+        low = []
+        for i, sp in enumerate(self._pt_spins):
+            it = self.tbl_pt.item(i, 1)
+            sc = it.data(Qt.ItemDataRole.UserRole) if it else None
+            if sc is None:
+                continue
+            bad = float(sc) < sp.value()
+            it.setForeground(QBrush(QColor("#f43f5e" if bad
+                                           else "#10b981")))
+            if bad:
+                low.append(i + 1)
+        if not self._pt_spins:
+            txt = "Test Detect, then set the lowest score of each object."
+        elif low:
+            txt = ("Under its lowest score now (would be NG): object "
+                   + ", ".join(f"#{k}" for k in low) + ".")
+        else:
+            txt = (f"{len(self._pt_spins)} object(s) - each is checked "
+                   "against its own lowest score.  Saved with Save Area.")
+        self.lbl_pt_sc.setText(txt)
+
+    def _pt_set_all(self, v):
+        for sp in self._pt_spins:
+            sp.blockSignals(True)
+            sp.setValue(v)
+            sp.blockSignals(False)
+        self._pt_color_scores()
+
+    def _pt_region(self):
+        """The area as the camera sees it NOW (for the Part Train shots)."""
+        if self.reg is None:
+            return None
+        _seq, frame = self._frame_fast()      # no full-picture copy
+        if frame is None:
+            return None
+        x, y, w, h = [int(v) for v in self.reg]
+        fh, fw = frame.shape[:2]
+        if x < 0 or y < 0 or x + w > fw or y + h > fh:
+            return None                 # the area must be fully visible
+        return frame[y:y + h, x:x + w].copy()
+
+    def open_part_train(self):
+        if self.reg is None or self.busy:
+            return
+        try:
+            from part_train.wizard import PartTrainWizard
+        except Exception as e:
+            Message.error(self, "PART TRAIN NOT INSTALLED",
+                          f"{type(e).__name__}: {e}")
+            return
+        if self.current_child_name is None:
+            default = self._free_area_name()
+            name, ok = QInputDialog.getText(
+                self, "Area name", "Part Train keeps its pictures with the "
+                f"area. Area name (default '{default}'):")
+            if not ok:
+                return
+            self.current_child_name = (name.strip() if name and name.strip()
+                                       else default)
+        adir = self._pt_dir()
+        os.makedirs(adir, exist_ok=True)
+        self.log(f"Part Train opened for '{self.current_child_name}'")
+        dlg = PartTrainWizard(self, adir, self._pt_region,
+                              self.current_child_name,
+                              grab_seq=lambda: cam_seq(self.app.camera))
+        dlg.exec()
+        self.log("Part Train: " + dlg.summary())
+        self.matches = None
+        self._update_buttons()
+
     # -- AI: all settings + calibration shots -------------------------------------
     def open_ai_settings(self):
         dlg = AiSettingsDialog(self, self.ai_params)
@@ -12384,11 +13378,17 @@ class BuildParentScreen(BaseScreen):
         self.btn_confirm_roi.setEnabled(roi_mode and pend)
         self.btn_reset_roi.setEnabled(
             (roi_mode and pend) or self.reg is not None)
+        pt = self._method() == METHOD_PT
         self.btn_add_tmpl.setEnabled(
-            self.reg is not None and not tmpl_mode)
+            self.reg is not None and not tmpl_mode and not pt)
         self.btn_confirm_tmpl.setEnabled(tmpl_mode and pend)
         self.btn_reset_tmpl.setEnabled(tmpl_mode)
-        can_test = self.reg is not None and len(self.template_list) > 0
+        # Part Train finds the part with its trained model, no template
+        for w_ in (self.btn_add_tmpl, self.btn_pick_tmpl,
+                   self.tmpl_count_lbl):
+            w_.setVisible(not pt)
+        can_test = self.reg is not None and (
+            len(self.template_list) > 0 if not pt else self._pt_trained())
         self.btn_test.setEnabled(can_test and not self.busy)
         if hasattr(self, "lbl_aip"):
             self._show_aip()
@@ -12403,7 +13403,9 @@ class BuildParentScreen(BaseScreen):
         self.tmpl_count_lbl.setText(
             f"Templates: {len(self.template_list)}")
         self.btn_clear_tmpls.setVisible(bool(self.template_list)
-                                        and not tmpl_mode)
+                                        and not tmpl_mode and not pt)
+        if hasattr(self, "lbl_pt"):
+            self._show_pt()
         # a button that cannot be used yet is hidden, so the operator always
         # sees exactly one next step
         for b in (self.btn_confirm_roi, self.btn_reset_roi,
@@ -12413,7 +13415,7 @@ class BuildParentScreen(BaseScreen):
         # a whole step only appears once the step before it is done
         if not self.master_scene:
             has_roi = self.reg is not None
-            has_tmpl = has_roi and bool(self.template_list)
+            has_tmpl = has_roi and (bool(self.template_list) or pt)
             self._box_tmpl.setVisible(has_roi)
             self._box_tune.setVisible(has_tmpl)
             self._box_actions.setVisible(has_tmpl)
@@ -12442,11 +13444,31 @@ class BuildParentScreen(BaseScreen):
             for b in (self.btn_test, self.btn_save, self.btn_next):
                 b.setEnabled(False)
 
+    def _frame_fast(self):
+        """(seq, scene-scaled picture) without extra copies; the scaled
+        picture is made once per new camera picture."""
+        seq, raw = cam_peek(self.app.camera)
+        key = (seq, self.scene_scale)
+        if raw is None:
+            return seq, None
+        if getattr(self, "_fast_key", None) != key:
+            self._fast_key = key
+            self._fast_img = scale_frame(raw, self.scene_scale)
+        return seq, self._fast_img
+
     def _tick(self):
         if not self._alive:
             return
         if self.mode in (self.MODE_LIVE, self.MODE_ROI, self.MODE_QR):
-            frame = self._frame()
+            seq, frame = self._frame_fast()
+            # redraw only when the picture or what is drawn on it changed
+            sig = (seq, self.mode, tuple(self.reg) if self.reg else None,
+                   repr([(q.get("roi_norm"), q.get("name"), q.get("master"))
+                         for q in self._qr_items]))
+            if frame is not None and sig == getattr(self, "_tick_sig", None):
+                return
+            self._tick_sig = sig if frame is not None else None
+            self._tick_still = None
             if frame is not None:
                 disp = frame.copy()
                 self._live_wh = (disp.shape[1], disp.shape[0])
@@ -12475,9 +13497,18 @@ class BuildParentScreen(BaseScreen):
                 self.canvas.show_message(self.app.camera.error)
         elif self.mode == self.MODE_TEMPLATE \
                 and self.region_snapshot is not None:
-            self.canvas.show(self.region_snapshot)
+            self._show_still(self.region_snapshot)
         elif self.mode == self.MODE_RESULT and self.result_img is not None:
-            self.canvas.show(self.result_img)
+            self._show_still(self.result_img)
+
+    def _show_still(self, img):
+        """A still picture is sent to the canvas once (zoom / resize redraw
+        it by themselves), not 33 times a second."""
+        self._tick_sig = None
+        if img is getattr(self, "_tick_still", None):
+            return
+        self._tick_still = img
+        self.canvas.show(img)
 
     def start_roi(self):
         self._qr_cancel_quiet()
@@ -12640,7 +13671,9 @@ class BuildParentScreen(BaseScreen):
         self._update_buttons()
 
     def test_detect(self):
-        if self.busy or self.reg is None or not self.template_list:
+        pt = self._method() == METHOD_PT
+        if self.busy or self.reg is None or (
+                not self.template_list if not pt else not self._pt_trained()):
             return
         frame = self._frame()
         if frame is None:
@@ -12651,6 +13684,11 @@ class BuildParentScreen(BaseScreen):
             Message.warn(self, "Check the values",
                          "One of the fine-tuning values is not a number.")
             return
+        if pt and self._pt_spins:
+            # show also the objects allowed a lower score than the model's
+            # cutoff, so every object's score can be seen and set
+            cfg["pt_conf"] = min(self._pt_values()
+                                 + [self._pt_default_score()])
         self.busy = True
         self._set_status("Detecting…")
         self._update_buttons()
@@ -12692,7 +13730,9 @@ class BuildParentScreen(BaseScreen):
                 raise RuntimeError("no master yet - add a template first")
             matches, output, mask = detect_area(
                 region, self.template_list, cfg, config=None,
-                key=tkey, shots=shots, masters=masters)
+                key=tkey, shots=shots, masters=masters,
+                area_dir=(self._pt_dir() if cfg["method"] == METHOD_PT
+                          else None))
             if aip:                         # it trained now if it had to
                 self._aip_sig = aip_signature(masters, self.template_list,
                                               cfg)
@@ -12708,7 +13748,8 @@ class BuildParentScreen(BaseScreen):
                                  m["top_left"][1] + y0 - y)
                 m["bottom_right"] = (m["bottom_right"][0] + x0 - x,
                                      m["bottom_right"][1] + y0 - y)
-            mname = {METHOD_AI: "AI", METHOD_AIP: "AI trained"}.get(
+            mname = {METHOD_AI: "AI", METHOD_AIP: "AI trained",
+                     METHOD_PT: "Part Train"}.get(
                 cfg["method"], "Normal")
             note += f"  [{mname} {1000 * (time.time() - t0):.0f} ms]"
             self._last_frame_for_save = frame
@@ -12726,6 +13767,9 @@ class BuildParentScreen(BaseScreen):
             if not self._alive:
                 return
             self.matches = matches
+            if matches is not None and self._method() == METHOD_PT:
+                # one row per found object, numbered as on the picture
+                self._pt_fill_scores([m.get("score") for m in matches])
             if res is None:
                 self._set_status(msg.splitlines()[0])
             self.log(msg)
@@ -12747,11 +13791,18 @@ class BuildParentScreen(BaseScreen):
         self._update_buttons()
 
     def save_child(self):
-        if self.reg is None or not self.template_list or self.matches is None:
+        if self._method() == METHOD_PT and not self._pt_trained():
+            Message.warn(self, "Part Train is not trained yet",
+                         "Open Part Train, make the training pictures and "
+                         "train the model, then Test Detect and Save Area.")
+            return
+        pt = self._method() == METHOD_PT
+        if self.reg is None or self.matches is None or (
+                not self.template_list and not pt):
             Message.warn(self, "Not ready",
-                                "Need a confirmed ROI, at least 1 "
-                                "template and a successful Test Detect "
-                                "before saving.")
+                         "Need a confirmed ROI, a successful Test Detect "
+                         "and " + ("a trained Part Train model" if pt else
+                                   "at least 1 template") + " before saving.")
             return
         if self.current_child_name is None:
             default = self._free_area_name()
@@ -12825,6 +13876,11 @@ class BuildParentScreen(BaseScreen):
         except Exception:
             self.log("light reference not saved:\n" + traceback.format_exc())
         extra["pin_limit"] = float(pin)
+        # Part Train: lowest score of each object, same order as the saved
+        # objects ("matches") - checked by part_train/infer.py at every run
+        vals = self._pt_values()
+        extra["obj_scores"] = (vals if pt and self.matches is not None
+                               and len(vals) == len(self.matches) else None)
         extra["position_check"] = self.cmb_pos.currentData() or POS_FIXED
         try:
             extra["relation_limit"] = float(self.var_rel.get())
@@ -12903,6 +13959,9 @@ class BuildParentScreen(BaseScreen):
         self.aip_masters = []
         self._aip_sig = None
         self.aip_report = None
+        if hasattr(self, "tbl_pt"):
+            self._pt_spins = []
+            self._pt_fill_scores([])
         if hasattr(self, "lbl_aip"):
             self._show_aip()
         if hasattr(self, "lbl_ai_shots"):
@@ -13019,6 +14078,10 @@ class BuildParentScreen(BaseScreen):
                     self.aip_report = rep_
             except (TypeError, ValueError):
                 pass
+        if cfg.get("method") == METHOD_PT:     # lowest score per object
+            self._pt_fill_scores([m.get("score") for m in
+                                  cfg.get("matches") or []],
+                                 cfg.get("obj_scores"))
         ins = inside_of(cfg)
         self.inside = ({"area": ins[0], "object": ins[1],
                         "anchor": list(ins[2]) if ins[2] else None}

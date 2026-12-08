@@ -1,0 +1,4 @@
+Log file created at: 2026/11/24 16:48:14
+Running on machine: 39746--TNA--MCP7
+Log line format: [IWEF]mmdd hh:mm:ss.uuuuuu threadid file:line] msg
+W1124 16:48:14.668360 255053 MVCameraBase.cpp:100] Device:(name:MV-SUS840C#0 sn:045061520525)Lost

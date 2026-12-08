@@ -1,0 +1,5 @@
+Log file created at: 2026/11/24 16:47:25
+Running on machine: 39746--TNA--MCP7
+Log line format: [IWEF]mmdd hh:mm:ss.uuuuuu threadid file:line] msg
+E1124 16:47:25.255776 251618 U3VControl.cpp:249] WriteAddr:268435460, BulkIn error:-7
+E1124 16:47:25.256045 251618 CameraU3VBase.cpp:782] Function:PauseVideo, Code:set_acquisition_command(0), Error:-52

@@ -1,0 +1,10 @@
+Log file created at: 2026/11/27 12:55:27
+Running on machine: 39746--TNA--MCP7
+Log line format: [IWEF]mmdd hh:mm:ss.uuuuuu threadid file:line] msg
+E1127 12:55:27.051004 452967 U3VControl.cpp:76] ReadAddr:268435624, BulkOut error:-4
+E1127 12:55:27.051278 452967 CameraU3VBase.cpp:426] Function:GetExpLineTime, Code:get_exposure_line_time(exp_line_time), Error:-52
+E1127 12:55:27.051309 452967 U3VControl.cpp:225] WriteAddr:268435508, BulkOut error:-4
+E1127 12:55:27.051330 452967 CameraU3VBase.cpp:395] Function:SetExpTime, Code:set_exposure_time((float)fExpTime), Error:-52
+E1127 12:55:27.051365 452967 U3VControl.cpp:225] WriteAddr:268435520, BulkOut error:-4
+E1127 12:55:27.051394 452967 CameraU3VBase.cpp:502] Function:SetAnalogGain, Code:set_analog_gain((float)iGain), Error:-52
+E1127 12:55:32.723543 451634 CameraU3VBase.cpp:782] Function:PauseVideo, Code:set_acquisition_command(0), Error:-19

@@ -1,0 +1,18 @@
+Log file created at: 2026/11/24 16:47:07
+Running on machine: 39746--TNA--MCP7
+Log line format: [IWEF]mmdd hh:mm:ss.uuuuuu threadid file:line] msg
+E1124 16:47:07.823451 251618 U3VControl.cpp:249] WriteAddr:268435460, BulkIn error:-7
+E1124 16:47:07.824154 251618 CameraU3VBase.cpp:782] Function:PauseVideo, Code:set_acquisition_command(0), Error:-52
+E1124 16:47:10.943389 251618 U3VControl.cpp:225] WriteAddr:268435552, BulkOut error:-4
+E1124 16:47:10.943486 251618 CameraU3VBase.cpp:1646] Function:SetTriggerSel, Code:set_trigger_mode(0), Error:-52
+E1124 16:47:10.943719 251618 U3VControl.cpp:76] ReadAddr:268435624, BulkOut error:-4
+E1124 16:47:10.943758 251618 CameraU3VBase.cpp:426] Function:GetExpLineTime, Code:get_exposure_line_time(exp_line_time), Error:-52
+E1124 16:47:10.976621 251618 U3VControl.cpp:225] WriteAddr:268435460, BulkOut error:-4
+E1124 16:47:10.976765 251618 CameraU3VBase.cpp:787] Function:PauseVideo, Code:set_acquisition_command(1), Error:-52
+E1124 16:47:10.977223 251618 CameraU3VBase.cpp:414] Function:GetExpTime, Code:get_exposure_time(exp_time), Error:-19
+E1124 16:47:10.977444 251618 CameraU3VBase.cpp:513] Function:GetAnalogGain, Code:get_analog_gain(fGain), Error:-19
+E1124 16:47:10.977613 251618 CameraU3VBase.cpp:2151] Function:GetRgbGain, Code:get_rgb_gain(Val), Error:-19
+E1124 16:47:10.984836 251618 CameraU3VBase.cpp:1646] Function:SetTriggerSel, Code:set_trigger_mode(0), Error:-19
+E1124 16:47:11.234563 251618 CameraU3VBase.cpp:782] Function:PauseVideo, Code:set_acquisition_command(0), Error:-19
+E1124 16:47:12.340759 252900 U3VControl.cpp:101] ReadAddr:268435728, BulkIn error:-7
+E1124 16:47:13.441402 252900 U3VControl.cpp:76] ReadAddr:268435728, BulkOut error:-7

@@ -51,6 +51,7 @@ from two_point import detect_multi_scale_templates, check_pin
 METHOD_NORMAL = "normal"
 METHOD_AI = "ai"
 METHOD_AIP = "aip"            # AI image processing (ai_processing.py)
+METHOD_PT = "part_train"      # Part Train (part_train/, deep learning)
 SCALES = [0.1, 0.2, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0]
 AI_SPEEDS = ["accurate", "balanced", "fast"]
 
@@ -711,9 +712,32 @@ def detect_aip(image, templates, cfg, key=None, config=None, name=None,
     return matches, output, mask
 
 
+def pt_available():
+    """(ok, reason).  Part Train needs the part_train folder."""
+    try:
+        import part_train  # noqa: F401
+        return True, ""
+    except Exception as e:
+        return False, ("Part Train is not installed on this PC "
+                       f"({type(e).__name__}: {e}).  Needed: the "
+                       "part_train folder next to the program.")
+
+
+def detect_pt(image, cfg, area_dir=None):
+    """Part Train (trained deep-learning model of the area).
+    Same return shape as the other methods: (matches, output, mask)."""
+    ok, why = pt_available()
+    if not ok:
+        raise RuntimeError(why)
+    from part_train import infer
+    return infer.detect(image, cfg, area_dir)
+
+
 def detect_area(image, templates, cfg, config=None, name=None, key=None,
                 shots=None, masters=None, area_dir=None):
     """Run the method chosen for this area.  cfg = the area's settings."""
+    if str(cfg.get("method", METHOD_NORMAL)) == METHOD_PT:
+        return detect_pt(image, cfg, area_dir)
     if str(cfg.get("method", METHOD_NORMAL)) == METHOD_AIP:
         return detect_aip(image, templates, cfg, key=key, config=config,
                           name=name, masters=masters, area_dir=area_dir)
@@ -1174,6 +1198,8 @@ def run_areas(frame, children_data, dist_thr, analyze_pins, only=None,
             if area_dir is not None and meth == METHOD_AIP:
                 adir = area_dir(n)
                 masters = _masters_for(adir)
+            if area_dir is not None and meth == METHOD_PT:
+                adir = area_dir(n)
             matches, output, mask = detect_area(
                 region, cd["templates"], cfg, config=cd, name=n,
                 key=f"{key_prefix}/{n}", shots=shots, masters=masters,

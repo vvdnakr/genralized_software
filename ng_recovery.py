@@ -57,7 +57,8 @@ DEFAULT_AUTH = {"password": "89012", "min_id_length": 3, "allowed_ids": [],
 
 TECHNIQUE_LABEL = {METHOD_AIP: "AI Image Processing",
                    METHOD_AI: "AI detection (few-shot)",
-                   METHOD_NORMAL: "Template matching"}
+                   METHOD_NORMAL: "Template matching",
+                   "part_train": "Part Train (deep learning)"}
 ACTION_LABEL = {"master": "Add Master",
                 "template": "Add Template",
                 "shot": "Add Master shot (AI calibration)",
@@ -68,7 +69,8 @@ OPERATION_NAME = {"master": "Master Added", "template": "Template Added",
 # the technique in words an operator understands
 SIMPLE_TECH = {METHOD_AIP: "AI picture check (trained with master pictures)",
                METHOD_AI: "AI object finder",
-               METHOD_NORMAL: "Picture matching (template)"}
+               METHOD_NORMAL: "Picture matching (template)",
+               "part_train": "AI part finder (trained on your parts)"}
 # what each button does, in plain words
 ACTION_HELP = {
     "master": "Teaches the program this whole picture as a GOOD part. Best "
@@ -190,6 +192,8 @@ def recovery_actions(cfg, area_dir):
     'master', 'template', 'shot'.  AI Image Processing: master recommended,
     template also allowed."""
     method = (cfg or {}).get("method", METHOD_NORMAL)
+    if method == "part_train":
+        return []        # improved by training again, not templates
     if method == METHOD_AIP:
         return ["master", "template"]          # master = recommended
     if method == METHOD_AI:

@@ -1,0 +1,28 @@
+Log file created at: 2026/11/24 16:48:11
+Running on machine: 39746--TNA--MCP7
+Log line format: [IWEF]mmdd hh:mm:ss.uuuuuu threadid file:line] msg
+E1124 16:48:11.507048 253631 U3VControl.cpp:249] WriteAddr:268435584, BulkIn error:-7
+E1124 16:48:11.507256 253631 CameraU3VBase.cpp:2419] Function:SetHDFlip, Code:set_flip_ctrl(uMirrSet), Error:-52
+E1124 16:48:14.544761 253631 U3VControl.cpp:225] WriteAddr:268435584, BulkOut error:-4
+E1124 16:48:14.544854 253631 CameraU3VBase.cpp:2419] Function:SetHDFlip, Code:set_flip_ctrl(uMirrSet), Error:-52
+E1124 16:48:14.555874 253631 U3VControl.cpp:225] WriteAddr:268435820, BulkOut error:-4
+E1124 16:48:14.555979 253631 U3VControl.cpp:225] WriteAddr:268435592, BulkOut error:-4
+E1124 16:48:14.556010 253631 CameraU3VBase.cpp:3162] Function:set_image_size, Code:WriteMyrm(MYRM_OFFSET(resolution_mod), &ResMod, sizeof(ResMod)), Error:-52
+E1124 16:48:14.556028 253631 CameraU3VBase.cpp:351] Function:SetImageSize, Code:set_image_size(iResMode, iHoffset, iVOffset, iSensorOutWidth, iSensorOutHeight), Error:-52
+E1124 16:48:14.556046 253631 CameraU3VBase.cpp:376] Function:SetImageResolution, Code:SetImageSize(sImageSize.iIndex == 0xff, &sImageSize), Error:-52
+E1124 16:48:14.556070 253631 U3VControl.cpp:76] ReadAddr:268435644, BulkOut error:-4
+E1124 16:48:14.556085 253631 CameraU3VBase.cpp:1930] Function:SetOutPutIOModeReg, Code:get_gpio_output_mode(regMode), Error:-52
+E1124 16:48:14.556102 253631 CameraU3VBase.cpp:1839] Function:SetOutPutIOMode, Code:SetOutPutIOModeReg(iOutputIOIndex, iMode), Error:-52
+E1124 16:48:14.556125 253631 U3VControl.cpp:76] ReadAddr:268435600, BulkOut error:-4
+E1124 16:48:14.556145 253631 CameraU3VBase.cpp:1940] Function:SetOutPutIOStateReg, Code:get_gpio_output(RegData), Error:-52
+E1124 16:48:14.556174 253631 U3VControl.cpp:76] ReadAddr:268435644, BulkOut error:-4
+E1124 16:48:14.556190 253631 CameraU3VBase.cpp:1930] Function:SetOutPutIOModeReg, Code:get_gpio_output_mode(regMode), Error:-52
+E1124 16:48:14.556206 253631 CameraU3VBase.cpp:1839] Function:SetOutPutIOMode, Code:SetOutPutIOModeReg(iOutputIOIndex, iMode), Error:-52
+E1124 16:48:14.556231 253631 U3VControl.cpp:76] ReadAddr:268435600, BulkOut error:-4
+E1124 16:48:14.556248 253631 CameraU3VBase.cpp:1940] Function:SetOutPutIOStateReg, Code:get_gpio_output(RegData), Error:-52
+E1124 16:48:14.567840 253631 U3VControl.cpp:225] WriteAddr:268436232, BulkOut error:-4
+E1124 16:48:14.583220 253631 CameraU3VBase.cpp:395] Function:SetExpTime, Code:set_exposure_time((float)fExpTime), Error:-19
+E1124 16:48:14.583328 253631 CameraU3VBase.cpp:395] Function:SetExpTime, Code:set_exposure_time((float)fExpTime), Error:-19
+E1124 16:48:14.583344 253631 CameraU3VBase.cpp:709] Function:UpdateParam, Code:SetExpTime(m_fExptime), Error:-19
+E1124 16:48:14.583396 253631 CameraU3VBase.cpp:607] Function:Init, Code:UpdateParam(-1), Error:-19
+E1124 16:48:14.669405 253631 MVCAMAPI.cpp:382] CameraInit Failed, err:-19,Version:2.1.0.49,FriendlyName:MV-SUS840C#0,SN:045061520525

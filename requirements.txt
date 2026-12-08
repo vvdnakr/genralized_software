@@ -16,7 +16,8 @@
 
 # --- core: image processing, detection, maths -------------------------------
 numpy>=1.23
-opencv-contrib-python>=4.8,<5        # cv2 + wechat_qrcode, dnn, SIFT, ArUco QR
+opencv-contrib-python>=4.8,<5        # cv2 + wechat_qrcode, dnn, SIFT, ArUco QR,
+                                     # ximgproc (Part Train soft edges)
 scipy>=1.10                          # fewshot_detector.py, advanced_template.py (FFT, KD-tree)
 
 # --- user interface ----------------------------------------------------------
@@ -38,6 +39,15 @@ zxing-cpp>=2.2                       # ZXing-C++ decoder
 
 # --- cameras -----------------------------------------------------------------
 pypylon>=3.0                         # Basler cameras (basler_cam.py) - pylon runtime is inside the wheel
+
+# --- Part Train (part_train/) ------------------------------------------------
+# Picture generation, cut-out, review and labels need nothing more than the
+# packages above.  Optional now, needed for training (next build step):
+#   ultralytics>=8.3     SAM automatic cut-out (best cut) + YOLO / RT-DETR
+#                        (pulls in PyTorch; install the CUDA build of torch on
+#                        an NVIDIA PC:  https://pytorch.org/get-started)
+# After copying part_train/ next to the program, run once:
+#   python apply_part_train_patch.py      (vision_detect.py + ng_recovery.py)
 
 # =============================================================================
 #  NOT installed by pip - set up separately
