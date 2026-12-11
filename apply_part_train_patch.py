@@ -14,11 +14,14 @@ What it changes
     - METHOD_PT = "part_train"
     - pt_available(), detect_pt()  (uses part_train/infer.py)
     - detect_area(): a "part_train" area runs detect_pt()
-    - run_areas(): a "part_train" area gets its folder (for its model)
+    - run_areas(): a "part_train" area gets its folder (for its model), and
+      its OK also needs its OK / NG rule (which parts must / must not be
+      found - part_train/rules.py, set in scene step 3)
   ng_recovery.py
     - a plain name for the technique
     - no "add master / template" for a Part Train area (it is improved by
       training again, not by adding templates)
+    - the NG reason of an area whose OK / NG rule failed, in plain words
 """
 import os
 import shutil
@@ -71,6 +74,26 @@ PATCHES = {
          "                masters = _masters_for(adir)\n"
          "            if area_dir is not None and meth == METHOD_PT:\n"
          "                adir = area_dir(n)\n"),
+        # OK / NG rule of a Part Train area (which parts must / must not be
+        # there - part_train/rules.py)
+        ("def pt_judge(",
+         "def detect_area(image, templates, cfg, config=None, name=None, key=None,\n",
+         "def pt_judge(ok, summ, matches, cfg, area_dir=None):\n"
+         "    \"\"\"Part Train: the area's OK combined with its OK / NG rule (which\n"
+         "    parts must / must not be found).  summ gets \"pt_rule\".\"\"\"\n"
+         "    try:\n"
+         "        from part_train import rules as _ptr\n"
+         "    except Exception:\n"
+         "        return ok, summ\n"
+         "    return _ptr.judge_into(ok, summ, matches, cfg, area_dir)\n"
+         "\n"
+         "\n"
+         "def detect_area(image, templates, cfg, config=None, name=None, key=None,\n"),
+        ("ok, summ = pt_judge(ok, summ, matches, cfg, adir)",
+         "        res.update(matches=matches, output=output, mask=mask, ok=ok,\n",
+         "        if cfg.get(\"method\") == METHOD_PT and cfg.get(\"pt_rule\"):\n"
+         "            ok, summ = pt_judge(ok, summ, matches, cfg, adir)\n"
+         "        res.update(matches=matches, output=output, mask=mask, ok=ok,\n"),
     ],
     "ng_recovery.py": [
         ('"part_train": "Part Train (deep learning)"',
@@ -88,6 +111,17 @@ PATCHES = {
          '    if method == "part_train":\n'
          '        return []        # improved by training again, not templates\n'
          '    if method == METHOD_AIP:\n'),
+        ('kind="parts"',
+         '    if d.get("scene_rel"):\n',
+         '    ptr = summ.get("pt_rule") or {}\n'
+         '    if ptr.get("text") and not ptr.get("ok", True):    # Part Train\n'
+         '        out.update(kind="parts", text=(\n'
+         '            "The OK / NG rule of this area said NG: "\n'
+         '            + "; ".join(ptr["text"]) + ".  If the part is good, check "\n'
+         '            "the rule (scene step 3, \'OK / NG rule\') or train the "\n'
+         '            "model with more pictures of these parts."))\n'
+         '        return out\n'
+         '    if d.get("scene_rel"):\n'),
     ],
 }
 

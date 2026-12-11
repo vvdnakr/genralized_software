@@ -583,6 +583,12 @@ class TrainPage(QWidget):
         v.addWidget(self.log)
         row = QHBoxLayout()
         row.addWidget(self._btn("Full log", self._show_full_log, "#44444e"))
+        self.btn_kopen = self._btn(
+            "Open on Kaggle", lambda: self.cloud_url and
+            QDesktopServices.openUrl(QUrl(self.cloud_url)), "#4f7cff",
+            "The notebook page on kaggle.com: its status, log and output")
+        self.btn_kopen.setVisible(False)
+        row.addWidget(self.btn_kopen)
         row.addStretch()
         v.addLayout(row)
         self._buttons()
@@ -660,6 +666,7 @@ class TrainPage(QWidget):
         self.history, self.events, self.test, self.final = [], [], None, None
         self.raw_tail, self._buf = [], ""
         self.cloud, self.cloud_url, self._stage = cloud, None, ""
+        self.btn_kopen.setVisible(False)
         self.log.clear()
         self._clear_results()
         self.proc = QProcess(self)
@@ -774,6 +781,7 @@ class TrainPage(QWidget):
                 self.lbl_live.setText(self._stage)
         elif ev == "cloud":
             self.cloud_url = e.get("url")
+            self.btn_kopen.setVisible(bool(self.cloud_url))
             self._log(f'Kaggle notebook: <a href="{self.cloud_url}" '
                       f'style="color:#4f7cff">{self.cloud_url}</a>')
         elif ev == "done":

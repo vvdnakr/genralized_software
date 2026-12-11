@@ -34,7 +34,8 @@ from PyQt6.QtWidgets import (
     QLineEdit, QTextEdit, QCheckBox, QComboBox, QVBoxLayout, QHBoxLayout,
     QGridLayout, QGroupBox, QMessageBox, QInputDialog, QTreeWidget,
     QTreeWidgetItem, QScrollArea, QSizePolicy, QListWidget, QSlider,
-    QSpinBox, QTableWidget, QTableWidgetItem, QHeaderView, QDoubleSpinBox)
+    QSpinBox, QTableWidget, QTableWidgetItem, QHeaderView, QDoubleSpinBox,
+    QRadioButton)
 
 from vision_detect import (
     METHOD_NORMAL, METHOD_AI, SCALES, AI_SPEEDS, ai_available,
@@ -293,6 +294,42 @@ class HeadManager:
         if scene in cfg.get("parents", []):
             cfg["parents"].remove(scene)
             self._save(head, cfg)
+
+    def copy_scene(self, src_head, src_scene, head, scene):
+        """Copy a whole scene (areas, templates, trained models, scene
+        settings) from src_head/src_scene to head/scene.  Old Part Train
+        runs, exported data and caches are left out (big, made again when
+        needed).  Returns the number of areas."""
+        src = self.get_parent_store(src_head)._parent_dir(src_scene)
+        dst = self.get_parent_store(head)._parent_dir(scene)
+        if not os.path.isdir(src):
+            raise RuntimeError(f"scene '{src_scene}' of model '{src_head}' "
+                               "has no folder")
+        if os.path.exists(dst):
+            raise RuntimeError(f"a folder for scene '{scene}' already "
+                               "exists")
+        skip_pt = {"runs", "dataset", "cache", "kaggle", "_kaggle_out"}
+
+        def ignore(d, names):
+            if os.path.basename(d) == "part_train":
+                return [n for n in names if n in skip_pt]
+            return [n for n in names if n.endswith((".bak_part_train",
+                                                     ".tmp"))]
+        shutil.copytree(src, dst, ignore=ignore)
+        # Part Train / Kaggle state that points at the old folder
+        for root, _dirs, files in os.walk(dst):
+            if os.path.basename(root) == "model" and "model.json" in files:
+                mj = os.path.join(root, "model.json")
+                try:
+                    with open(mj) as f:
+                        info = json.load(f)
+                    info.pop("run_dir", None)
+                    with open(mj, "w") as f:
+                        json.dump(info, f, indent=2)
+                except (OSError, ValueError):
+                    pass
+        self.add_parent(head, scene)
+        return len(self.get_parent_store(head).list_children(scene))
 
     def add_parent(self, head, parent):
         cfg = self._load(head)
@@ -2086,6 +2123,53 @@ class CameraFeed:
 #   always stores a new array) and resizes it once per NEW picture.
 #   Detection keeps using get_frame() - its pictures do not change.
 # ============================================================================
+# ============================================================================
+# Scene areas kept in memory for the RUN
+#   load_all_children() reads every area's master picture (a whole camera
+#   picture) and its templates from disk.  The run screen did that for every
+#   part, which made the run much slower than Test Detect in the scene
+#   builder (that keeps the area in memory).  The run now reads an area
+#   again only when one of its files changed (saved, template added by the
+#   NG recovery, ...).
+# ============================================================================
+_children_mem = {}
+_children_lock = threading.Lock()
+
+
+def _area_files_sig(child_dir):
+    """Name / time / size of the area's own files (config, master,
+    templates).  Sub-folders (AI, Part Train, ...) have their own caches."""
+    try:
+        return tuple(sorted(
+            (e.name, e.stat().st_mtime_ns, e.stat().st_size)
+            for e in os.scandir(child_dir) if e.is_file()))
+    except OSError:
+        return None
+
+
+def cached_children(parent_store, scene):
+    """Same as parent_store.load_all_children(scene), from memory while
+    nothing changed on disk.  The returned areas must not be changed."""
+    cm = parent_store.get_child_manager(scene)
+    try:
+        names = list(parent_store.list_children(scene))
+    except Exception:
+        names = []
+    sig = tuple((n, _area_files_sig(os.path.dirname(cm._paths(n)["config"])))
+                for n in names)
+    key = (os.path.abspath(parent_store.base_dir), scene)
+    with _children_lock:
+        hit = _children_mem.get(key)
+        if hit is not None and hit[0] == sig:
+            return hit[1]
+    data = parent_store.load_all_children(scene)
+    with _children_lock:
+        if len(_children_mem) > 64:
+            _children_mem.clear()
+        _children_mem[key] = (sig, data)
+    return data
+
+
 def cam_seq(camera):
     """Number of the newest picture of the camera in use (changes with
     every new picture)."""
@@ -3119,6 +3203,123 @@ def ask_text(parent, headline, body="", placeholder="", password=False):
     if dlg.exec() == QDialog.DialogCode.Accepted:
         return edit.text()
     return None
+
+
+def ask_new_scene(parent, heads, head):
+    """Add Scene: the name, and start EMPTY or COPY a scene of any model
+    (this one or another).  Returns (name, None) or (name, (model, scene)),
+    or None when cancelled.  A copied scene opens in the scene builder like
+    any saved scene, so every area, region and setting can be changed."""
+    dlg = QDialog(parent)
+    dlg.setWindowTitle("Add scene")
+    dlg.setModal(True)
+    dlg.setMinimumWidth(640)
+    _premium_dialog(dlg, C_ACCENT)
+    lay = QVBoxLayout(dlg)
+    lay.setContentsMargins(0, 0, 0, 0)
+    lay.setSpacing(0)
+    lay.addWidget(_band("Add a scene", C_ACCENT))
+    inner = QVBoxLayout()
+    inner.setContentsMargins(26, 18, 26, 22)
+    inner.setSpacing(12)
+    big = "font-size: 13pt;"
+    lab = QLabel("Name of the new scene")
+    lab.setStyleSheet(f"color: {C_MUTED}; {big}")
+    inner.addWidget(lab)
+    edit = QLineEdit()
+    edit.setPlaceholderText("for example:  top view")
+    edit.setMinimumHeight(48)
+    edit.setStyleSheet(f"background: {C_FIELD}; color: white; border: 1px "
+                       f"solid {C_LINE}; border-radius: 8px; font-size: 16pt;")
+    inner.addWidget(edit)
+    rb_new = QRadioButton("Start empty (draw the areas new)")
+    rb_copy = QRadioButton("Copy a scene - from this or another model - and "
+                           "change it")
+    for rb in (rb_new, rb_copy):
+        rb.setStyleSheet(f"color: {C_TEXT}; {big}")
+        inner.addWidget(rb)
+    rb_new.setChecked(True)
+    src_box = QWidget()
+    g = QGridLayout(src_box)
+    g.setContentsMargins(28, 0, 0, 0)
+    cmb_model, cmb_scene = QComboBox(), QComboBox()
+    for c in (cmb_model, cmb_scene):
+        c.setMinimumHeight(40)
+        c.setStyleSheet(f"background: {C_FIELD}; color: white; border: 1px "
+                        f"solid {C_LINE}; border-radius: 6px; {big}")
+    l1, l2 = QLabel("Model"), QLabel("Scene")
+    for lab_ in (l1, l2):
+        lab_.setStyleSheet(f"color: {C_MUTED}; {big}")
+    g.addWidget(l1, 0, 0)
+    g.addWidget(cmb_model, 0, 1)
+    g.addWidget(l2, 1, 0)
+    g.addWidget(cmb_scene, 1, 1)
+    note = QLabel("Everything of the scene is copied: its areas, regions, "
+                  "templates, trained models and settings (picture size, "
+                  "relation between areas).  Old training runs are left "
+                  "out.  Camera settings and the light reference of the "
+                  "new scene start fresh.")
+    note.setWordWrap(True)
+    note.setStyleSheet(f"color: {C_MUTED}; font-size: 10pt;")
+    g.addWidget(note, 2, 0, 1, 2)
+    inner.addWidget(src_box)
+    models = [h for h in heads.list_heads() if heads.list_parents(h)]
+    if head in models:                 # this model first
+        models.remove(head)
+        models.insert(0, head)
+    for h in models:
+        cmb_model.addItem(h + ("   (this model)" if h == head else ""), h)
+
+    def fill_scenes(*_):
+        cmb_scene.clear()
+        h = cmb_model.currentData()
+        if h:
+            for sc in heads.list_parents(h):
+                n = len(heads.get_parent_store(h).list_children(sc))
+                cmb_scene.addItem(f"{sc}   ({n} area{'s' if n != 1 else ''})",
+                                  sc)
+    cmb_model.currentIndexChanged.connect(fill_scenes)
+    fill_scenes()
+    if not models:
+        rb_copy.setEnabled(False)
+        rb_copy.setText("Copy a scene  (no saved scene in any model yet)")
+
+    def sync(*_):
+        src_box.setVisible(rb_copy.isChecked())
+        if rb_copy.isChecked() and not edit.text().strip() and \
+                cmb_scene.currentData():
+            edit.setPlaceholderText(f"for example:  {cmb_scene.currentData()}"
+                                    " copy")
+        dlg.adjustSize()
+    rb_copy.toggled.connect(sync)
+    cmb_scene.currentIndexChanged.connect(sync)
+    sync()
+    row = QHBoxLayout()
+    row.setSpacing(10)
+    bc = QPushButton("Cancel")
+    bo = QPushButton("Continue")
+    for b_, col in ((bc, C_NEUTRAL), (bo, C_ACCENT)):
+        b_.setMinimumHeight(50)
+        b_.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        apply_btn_color(b_, col)
+        b_.setStyleSheet(b_.styleSheet() + " QPushButton { font-size: 13pt; }")
+        row.addWidget(b_, stretch=1)
+    bc.clicked.connect(dlg.reject)
+    bo.clicked.connect(dlg.accept)
+    edit.returnPressed.connect(dlg.accept)
+    inner.addLayout(row)
+    lay.addLayout(inner)
+    edit.setFocus()
+    if dlg.exec() != QDialog.DialogCode.Accepted:
+        return None
+    name = edit.text().strip()
+    src = None
+    if rb_copy.isChecked() and cmb_model.currentData() and \
+            cmb_scene.currentData():
+        src = (cmb_model.currentData(), cmb_scene.currentData())
+        if not name:
+            name = f"{src[1]} copy"
+    return (name, src) if name else None
 
 
 def ask_password(parent, headline, body=""):
@@ -7351,8 +7552,8 @@ class HeadScreen(BaseScreen):
                 # regions are stored in scene-picture pixels; the live view
                 # is the camera picture, so map them back (scene scale)
                 k = 1.0 / get_scene_scale(self.parent_store, p)
-                for cname in self.parent_store.list_children(p):
-                    d = cm.load(cname)
+                # read once here: the run then finds them in memory
+                for cname, d in cached_children(self.parent_store, p):
                     if d:
                         regs.append((cname, tuple(v * k for v in d["reg"])))
                         loaded.append((cname, d))
@@ -7375,11 +7576,24 @@ class HeadScreen(BaseScreen):
         for p, loaded in self._children_cache.items():
             cm = self.parent_store.get_child_manager(p)
             for cname, d in loaded:
-                if d["config"].get("method") in (METHOD_AI, METHOD_AIP):
+                if d["config"].get("method") in (METHOD_AI, METHOD_AIP,
+                                                 "part_train", "color_blob"):
                     jobs.append((d, f"{self.head}/{p}/{cname}",
                                  os.path.dirname(cm._paths(cname)["config"])))
         if not jobs:
             return
+
+        def warm_pt(d, adir):
+            """Load the Part Train model and run it once (the first run of
+            a deep-learning model is slow: loading, GPU / runtime set-up)."""
+            from part_train import infer as _pti
+            if not _pti.is_trained(adir):
+                return False
+            _pti.get_runner(adir)
+            reg = d.get("region")
+            if reg is not None and getattr(reg, "size", 0):
+                _pti.detect(reg, d["config"], adir)
+            return True
 
         def work():
             n, t0 = 0, time.time()
@@ -7387,13 +7601,16 @@ class HeadScreen(BaseScreen):
                 if not self._alive:
                     return
                 try:
+                    if d["config"].get("method") == "part_train":
+                        n += bool(warm_pt(d, adir))
+                        continue
                     n += bool(warm_area(d, key, adir))
                 except Exception as e:
                     self.after(0, lambda e=e, key=key: self.log(
                         f"[AI] {key}: could not prepare - {e}"))
             if n:
                 self.after(0, lambda: self.log(
-                    f"[AI] {n} AI area(s) ready "
+                    f"[AI] {n} AI / trained area(s) ready "
                     f"({time.time() - t0:.1f} s)"))
         threading.Thread(target=work, daemon=True).start()
 
@@ -7568,17 +7785,26 @@ class HeadScreen(BaseScreen):
                                     else "FAILED (camera not ready)"))
 
     def add_parent(self):
-        name = ask_text(self, "Name the new scene",
-                        "A scene is one view of the part. Give it a name "
-                        "you will recognise.",
-                        placeholder="for example:  top view")
-        if not name or not name.strip():
+        got = ask_new_scene(self, self.app.heads, self.head)
+        if not got:
             return
-        name = name.strip()
+        name, src = got
         if self.app.heads.scene_exists(self.head, name):
             Message.info(self, "Exists",
                                     f"Scene '{name}' already exists.")
             return
+        if src is not None:
+            QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+            try:
+                n = self.app.heads.copy_scene(src[0], src[1], self.head,
+                                              name)
+            except Exception as e:
+                QApplication.restoreOverrideCursor()
+                Message.error(self, "Scene not copied", str(e))
+                return
+            QApplication.restoreOverrideCursor()
+            self.log(f"Scene '{name}' copied from {src[0]} / {src[1]} "
+                     f"({n} area(s)) - change it as needed")
         self.app.show_build_parent(self.head, name)
 
     def edit_parent(self):
@@ -7741,8 +7967,9 @@ class HeadScreen(BaseScreen):
         for parent_name, child_filter in plan:
             if stop():
                 break
-            children_data = self.parent_store.load_all_children(
-                parent_name)
+            t_load = time.time()
+            children_data = cached_children(self.parent_store, parent_name)
+            t_load = time.time() - t_load
             if not children_data or (child_filter is not None and not any(
                     n in child_filter for n, _ in children_data)):
                 logs.append(f"[{parent_name}] no loadable areas.")
@@ -7757,12 +7984,18 @@ class HeadScreen(BaseScreen):
             if sc != 1.0:
                 logs.append(f"[{parent_name}] picture size {sc:g}x")
             cmgr = self.parent_store.get_child_manager(parent_name)
+            t_det = time.time()
             found = run_areas(sframe, children_data, dist_thr, analyze_pins,
                               only=child_filter,
                               key_prefix=f"{self.head}/{parent_name}",
                               stop=stop,
                               area_dir=lambda n, m=cmgr: os.path.dirname(
                                   m._paths(n)["config"]))
+            t_det = time.time() - t_det
+            logs.append(f"[{parent_name}] time: detection "
+                        f"{1000 * t_det:.0f} ms"
+                        + (f", reading the areas {1000 * t_load:.0f} ms"
+                           if t_load > 0.02 else ""))
             # areas against each other (picture pixels) - whole scene only
             srel = get_scene_relation(self.parent_store, parent_name)
             if srel["enabled"] and child_filter is None and not stop():
@@ -7818,6 +8051,11 @@ class HeadScreen(BaseScreen):
                     continue
                 matches, output, mask = r["matches"], r["output"], r["mask"]
                 ok, pins, summ = r["ok"], r["pins"], r["summ"]
+                if (summ or {}).get("pt_rule"):      # Part Train OK/NG rule
+                    tag += "  " + summ["pt_rule"].get("short", "")
+                    if not summ["pt_rule"].get("ok", True):
+                        logs.append(f" {child_name:<12} rule NG: "
+                                    + "; ".join(summ["pt_rule"]["text"]))
                 area_thr = r["area_thr"]
                 x0, y0, x1, y1 = r["roi"]
                 ox, oy = r["origin"]
@@ -8024,10 +8262,13 @@ class HeadScreen(BaseScreen):
         run_summary = None
         drift_msgs = []
         try:
+            t0 = time.time()
             groups = self._camera_groups(plan, frame, logs, drift_msgs)
+            t_pic = time.time() - t0
             parts = [self._run_group(gp, gf, dist_thr, logs, results, gen,
                                      geo)
                      for gp, gf in groups]
+            t_run = time.time() - t0 - t_pic
             for g in parts:
                 if g["any_output"]:
                     for pins, ox, oy, athr in g["pin_overlays"]:
@@ -8057,6 +8298,9 @@ class HeadScreen(BaseScreen):
                        + datetime.datetime.now().strftime("%H:%M:%S"))
                 logs.append(f" RESULT       {'OK' if all_ok else 'NG'}"
                             f"   ({n_ok}/{n_all} areas ok)")
+                logs.append(f" TIME         {1000 * (time.time() - t0):.0f}"
+                            f" ms  (camera picture {1000 * t_pic:.0f} ms, "
+                            f"scenes {1000 * t_run:.0f} ms)")
                 views["result"] = np.vstack(
                     [banner(out_frame.shape[1], txt, all_ok), out_frame])
                 views["pins"] = np.vstack(
@@ -12415,6 +12659,22 @@ class BuildParentScreen(BaseScreen):
         for wdg in (self.tbl_pt, self.lbl_pt_sc):
             self._tune_rows.append((wdg, wdg, METHOD_PT))
         self._pt_spins = []
+        # Part Train: OK / NG from WHICH parts are found (part_train/rules.py)
+        self.btn_pt_rule = styled_btn(sec3, "OK / NG rule (which parts)",
+                                      self.open_pt_rule, color="#44444e")
+        self.btn_pt_rule.setToolTip(
+            "For a model that knows several parts: say which parts must be "
+            "there and which must not (for example: only 'a' = OK, 'a' with "
+            "'b' = NG), or write your own condition.")
+        self.lbl_pt_rule = QLabel("No OK / NG rule: the places of the "
+                                  "objects decide.")
+        self.lbl_pt_rule.setWordWrap(True)
+        self.lbl_pt_rule.setStyleSheet("color: #c8c8d0; font-size: 8pt;")
+        s3.addWidget(self.btn_pt_rule, r0 + 13, 0, 1, 2)
+        s3.addWidget(self.lbl_pt_rule, r0 + 14, 0, 1, 2)
+        for wdg in (self.btn_pt_rule, self.lbl_pt_rule):
+            self._tune_rows.append((wdg, wdg, METHOD_PT))
+        self._pt_rule = None
         clay2.addWidget(sec3)
         self._area_boxes = [sec, sec2, sec3]
         self._box_roi, self._box_tmpl, self._box_tune = sec, sec2, sec3
@@ -13074,6 +13334,173 @@ class BuildParentScreen(BaseScreen):
             txt = (f"{len(self._pt_spins)} object(s) - each is checked "
                    "against its own lowest score.  Saved with Save Area.")
         self.lbl_pt_sc.setText(txt)
+
+    # -- Part Train: OK / NG rule (which parts must / must not be there) ------
+    def _pt_classes(self):
+        try:
+            from part_train.infer import model_info
+            info = model_info(self._pt_dir()) if self._pt_dir() else None
+            return list((info or {}).get("classes") or [])
+        except Exception:
+            return []
+
+    def _pt_show_rule(self):
+        try:
+            from part_train import rules as _ptr
+            txt = (_ptr.describe(self._pt_rule) if _ptr.active(self._pt_rule)
+                   else "No OK / NG rule: the places of the objects decide.")
+            if _ptr.active(self._pt_rule) and self._pt_rule.get("only_rule"):
+                txt += "  (places not checked)"
+            if _ptr.active(self._pt_rule) and self.matches is not None:
+                ok, why, cnt = _ptr.judge(self.matches, self._pt_classes(),
+                                          self._pt_rule)
+                found = ", ".join(f"{k} {v}" for k, v in cnt.items() if v) \
+                    or "nothing"
+                txt += (f"\nLast Test Detect: {'OK' if ok else 'NG'} "
+                        f"(found {found})" + ("" if ok else
+                                              " - " + "; ".join(why)))
+        except Exception as e:
+            txt = f"OK / NG rule cannot be read ({e})"
+        self.lbl_pt_rule.setText(txt)
+
+    def open_pt_rule(self):
+        classes = self._pt_classes()
+        if not classes:
+            Message.warn(self, "No trained model yet",
+                         "Train the Part Train model and press 'Use this "
+                         "model' first - the rule is made from its part "
+                         "names.")
+            return
+        from part_train import rules as _ptr
+        rule = dict(self._pt_rule or {})
+        parts = dict(rule.get("parts") or {})
+        dlg = QDialog(self)
+        dlg.setWindowTitle("OK / NG rule of this area")
+        dlg.setStyleSheet(f"QDialog {{ background: {C_PANEL}; color: "
+                          f"{C_TEXT}; }} QLabel {{ color: {C_TEXT}; }}"
+                          f"QComboBox, QSpinBox, QLineEdit {{ background: "
+                          f"{C_FIELD}; color: white; border: 1px solid "
+                          f"{C_LINE}; border-radius: 6px; padding: 4px; }}"
+                          f"QCheckBox, QRadioButton {{ color: {C_TEXT}; }}")
+        v = QVBoxLayout(dlg)
+        hint = QLabel("Which parts make this area OK?  Every rule must be "
+                      "met.  (The model knows: " + ", ".join(classes) + ")")
+        hint.setWordWrap(True)
+        v.addWidget(hint)
+        rb_tab = QRadioButton("Per part")
+        rb_expr = QRadioButton("Own condition")
+        v.addWidget(rb_tab)
+        grid_w = QWidget()
+        grid = QGridLayout(grid_w)
+        grid.setContentsMargins(20, 0, 0, 0)
+        rows = {}
+        for i, c in enumerate(classes):
+            kind, n = parts.get(c, ["any", 1])
+            lab = QLabel(c)
+            lab.setStyleSheet("font-weight: 700;")
+            cmb = QComboBox()
+            for k, t in _ptr.KINDS:
+                cmb.addItem(t, k)
+            cmb.setCurrentIndex(max(0, cmb.findData(kind)))
+            sp = QSpinBox()
+            sp.setRange(0, 999)
+            sp.setValue(int(n if n is not None else 1))
+            sp.setPrefix("count ")
+
+            def upd(_i=0, cmb=cmb, sp=sp):
+                k = cmb.currentData()
+                sp.setEnabled(k in ("need", "exact", "max"))
+                if k == "need" and sp.value() < 1:
+                    sp.setValue(1)
+            cmb.currentIndexChanged.connect(upd)
+            upd()
+            grid.addWidget(lab, i, 0)
+            grid.addWidget(cmb, i, 1)
+            grid.addWidget(sp, i, 2)
+            rows[c] = (cmb, sp)
+        v.addWidget(grid_w)
+        v.addWidget(rb_expr)
+        ed = QLineEdit(str(rule.get("expr") or ""))
+        ex = " and ".join(f"{_ptr.ident(c)} >= 1" for c in classes[:2])
+        ed.setPlaceholderText(f"for example:  {ex}" + (
+            f" and {_ptr.ident(classes[2])} == 0" if len(classes) > 2 else ""))
+        v.addWidget(ed)
+        names = ", ".join(_ptr.ident(c) for c in classes)
+        exh = QLabel(f"Part names stand for HOW MANY were found ({names}, "
+                     "total = all).  Use == != < <= > >=, + -, and or not, "
+                     "brackets.  Examples:  a == 1 and b + c + d == 0   ·   "
+                     "(a or c) and not d   ·   total <= 3")
+        exh.setWordWrap(True)
+        exh.setStyleSheet(f"color: {C_MUTED}; font-size: 9pt;")
+        v.addWidget(exh)
+        chk_only = QCheckBox("Only this rule decides (the places of the "
+                             "objects are not checked)")
+        chk_only.setChecked(bool(rule.get("only_rule")))
+        chk_only.setToolTip("On: parts may lie anywhere in the area - only "
+                            "WHICH parts are there counts.  Off: the places "
+                            "(pins) are checked too.")
+        v.addWidget(chk_only)
+        msg = QLabel("")
+        msg.setWordWrap(True)
+        v.addWidget(msg)
+        (rb_expr if str(rule.get("expr") or "").strip() else rb_tab
+         ).setChecked(True)
+
+        def current():
+            r = {"parts": {c: [rows[c][0].currentData(), rows[c][1].value()]
+                           for c in classes},
+                 "expr": ed.text().strip() if rb_expr.isChecked() else "",
+                 "only_rule": chk_only.isChecked()}
+            return r
+
+        def check(*_):
+            grid_w.setEnabled(rb_tab.isChecked())
+            ed.setEnabled(rb_expr.isChecked())
+            exh.setEnabled(rb_expr.isChecked())
+            r = current()
+            if rb_expr.isChecked():
+                bad = _ptr.check_expr(r["expr"], classes) if r["expr"] \
+                    else "write a condition, or choose 'Per part'"
+                if bad:
+                    msg.setText("⚠ " + bad)
+                    msg.setStyleSheet("color: #f59e0b;")
+                    return False
+            txt, ok = _ptr.describe(r), True
+            if self.matches is not None and _ptr.active(r):
+                ok, why, _c = _ptr.judge(self.matches, classes, r)
+                txt += (f"\nWith the last Test Detect: {'OK' if ok else 'NG'}"
+                        + ("" if ok else " - " + "; ".join(why)))
+            msg.setText(txt)
+            msg.setStyleSheet(f"color: {'#10b981' if ok else '#f59e0b'};")
+            return True
+        for c in classes:
+            rows[c][0].currentIndexChanged.connect(check)
+            rows[c][1].valueChanged.connect(check)
+        rb_tab.toggled.connect(check)
+        ed.textChanged.connect(check)
+        check()
+        br = QHBoxLayout()
+        b_off = styled_btn(dlg, "No rule", lambda: dlg.done(2),
+                           color="#44444e")
+        b_cancel = styled_btn(dlg, "Cancel", dlg.reject, color="#44444e")
+        b_ok = styled_btn(dlg, "Use this rule",
+                          lambda: check() and dlg.accept(), color="#2f9e44")
+        for b_ in (b_off, b_cancel, b_ok):
+            br.addWidget(b_)
+        v.addLayout(br)
+        dlg.resize(620, 300 + 34 * len(classes))
+        res = dlg.exec()
+        if res == 2:
+            self._pt_rule = None
+        elif res == QDialog.DialogCode.Accepted:
+            r = current()
+            self._pt_rule = r if _ptr.active(r) else None
+        else:
+            return
+        self._pt_show_rule()
+        self.log("Part Train OK / NG rule: " + (
+            _ptr.describe(self._pt_rule) if self._pt_rule else "none")
+            + "  (saved with Save Area)")
 
     def _pt_set_all(self, v):
         for sp in self._pt_spins:
@@ -13770,6 +14197,10 @@ class BuildParentScreen(BaseScreen):
             if matches is not None and self._method() == METHOD_PT:
                 # one row per found object, numbered as on the picture
                 self._pt_fill_scores([m.get("score") for m in matches])
+                self._pt_show_rule()
+                if self._pt_rule:
+                    self.log("OK / NG rule: " + self.lbl_pt_rule.text()
+                             .split("\n")[-1])
             if res is None:
                 self._set_status(msg.splitlines()[0])
             self.log(msg)
@@ -13881,6 +14312,8 @@ class BuildParentScreen(BaseScreen):
         vals = self._pt_values()
         extra["obj_scores"] = (vals if pt and self.matches is not None
                                and len(vals) == len(self.matches) else None)
+        extra["pt_rule"] = (self._pt_rule if self._method() == METHOD_PT
+                            else None)
         extra["position_check"] = self.cmb_pos.currentData() or POS_FIXED
         try:
             extra["relation_limit"] = float(self.var_rel.get())
@@ -13962,6 +14395,9 @@ class BuildParentScreen(BaseScreen):
         if hasattr(self, "tbl_pt"):
             self._pt_spins = []
             self._pt_fill_scores([])
+        if hasattr(self, "lbl_pt_rule"):
+            self._pt_rule = None
+            self._pt_show_rule()
         if hasattr(self, "lbl_aip"):
             self._show_aip()
         if hasattr(self, "lbl_ai_shots"):
@@ -14082,6 +14518,8 @@ class BuildParentScreen(BaseScreen):
             self._pt_fill_scores([m.get("score") for m in
                                   cfg.get("matches") or []],
                                  cfg.get("obj_scores"))
+            self._pt_rule = cfg.get("pt_rule") or None
+            self._pt_show_rule()
         ins = inside_of(cfg)
         self.inside = ({"area": ins[0], "object": ins[1],
                         "anchor": list(ins[2]) if ins[2] else None}

@@ -1,0 +1,4 @@
+Log file created at: 2026/12/10 18:10:48
+Running on machine: 39746--TNA--MCP7
+Log line format: [IWEF]mmdd hh:mm:ss.uuuuuu threadid file:line] msg
+E1210 18:10:48.098999 36067 CameraU3VBase.cpp:782] Function:PauseVideo, Code:set_acquisition_command(0), Error:-19

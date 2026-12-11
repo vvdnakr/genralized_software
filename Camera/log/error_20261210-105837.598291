@@ -1,0 +1,34 @@
+Log file created at: 2026/12/10 10:58:37
+Running on machine: 39746--TNA--MCP7
+Log line format: [IWEF]mmdd hh:mm:ss.uuuuuu threadid file:line] msg
+E1210 10:58:37.465068 599436 U3VControl.cpp:76] ReadAddr:268435728, BulkOut error:-4
+E1210 10:58:37.565399 599436 U3VControl.cpp:76] ReadAddr:268435728, BulkOut error:-4
+E1210 10:58:37.665717 599436 U3VControl.cpp:76] ReadAddr:268435728, BulkOut error:-4
+E1210 10:58:37.765981 599436 U3VControl.cpp:76] ReadAddr:268435728, BulkOut error:-4
+E1210 10:58:37.866222 599436 U3VControl.cpp:76] ReadAddr:268435728, BulkOut error:-4
+E1210 10:58:38.084378 599436 U3VControl.cpp:76] ReadAddr:268435728, BulkOut error:-4
+E1210 10:58:38.184531 599436 U3VControl.cpp:76] ReadAddr:268435728, BulkOut error:-4
+E1210 10:58:38.284704 599436 U3VControl.cpp:76] ReadAddr:268435728, BulkOut error:-4
+E1210 10:58:38.384974 599436 U3VControl.cpp:76] ReadAddr:268435728, BulkOut error:-4
+E1210 10:58:38.485277 599436 U3VControl.cpp:76] ReadAddr:268435728, BulkOut error:-4
+E1210 10:58:38.585481 599436 U3VControl.cpp:76] ReadAddr:268435728, BulkOut error:-4
+E1210 10:58:38.685693 599436 U3VControl.cpp:76] ReadAddr:268435728, BulkOut error:-4
+E1210 10:58:38.785920 599436 U3VControl.cpp:76] ReadAddr:268435728, BulkOut error:-4
+E1210 10:58:38.886161 599436 U3VControl.cpp:76] ReadAddr:268435728, BulkOut error:-4
+E1210 10:58:38.986495 599436 U3VControl.cpp:76] ReadAddr:268435728, BulkOut error:-4
+E1210 10:58:39.086696 599436 U3VControl.cpp:76] ReadAddr:268435728, BulkOut error:-4
+E1210 10:58:39.186911 599436 U3VControl.cpp:76] ReadAddr:268435728, BulkOut error:-4
+E1210 10:58:39.287155 599436 U3VControl.cpp:76] ReadAddr:268435728, BulkOut error:-4
+E1210 10:58:39.387687 599436 U3VControl.cpp:76] ReadAddr:268435728, BulkOut error:-4
+E1210 10:58:39.487931 599436 U3VControl.cpp:76] ReadAddr:268435728, BulkOut error:-4
+E1210 10:58:39.588158 599436 U3VControl.cpp:76] ReadAddr:268435728, BulkOut error:-4
+E1210 10:58:39.688395 599436 U3VControl.cpp:76] ReadAddr:268435728, BulkOut error:-4
+E1210 10:58:39.788775 599436 U3VControl.cpp:76] ReadAddr:268435728, BulkOut error:-4
+E1210 10:58:39.888989 599436 U3VControl.cpp:76] ReadAddr:268435728, BulkOut error:-4
+E1210 10:58:39.989133 599436 U3VControl.cpp:76] ReadAddr:268435728, BulkOut error:-4
+E1210 10:58:40.089287 599436 U3VControl.cpp:76] ReadAddr:268435728, BulkOut error:-4
+E1210 10:58:40.189507 599436 U3VControl.cpp:76] ReadAddr:268435728, BulkOut error:-4
+E1210 10:58:40.289784 599436 U3VControl.cpp:76] ReadAddr:268435728, BulkOut error:-4
+E1210 10:58:40.390041 599436 U3VControl.cpp:76] ReadAddr:268435728, BulkOut error:-4
+E1210 10:58:40.490410 599436 U3VControl.cpp:76] ReadAddr:268435728, BulkOut error:-4
+E1210 10:58:43.089928 598291 CameraU3VBase.cpp:782] Function:PauseVideo, Code:set_acquisition_command(0), Error:-19

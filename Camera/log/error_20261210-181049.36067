@@ -1,0 +1,4 @@
+Log file created at: 2026/12/10 18:10:49
+Running on machine: 39746--TNA--MCP7
+Log line format: [IWEF]mmdd hh:mm:ss.uuuuuu threadid file:line] msg
+E1210 18:10:49.443984 36067 MVCAMAPI.cpp:382] CameraInit Failed, err:-19,Version:2.1.0.49,FriendlyName:MV-SUA1600C#0,SN:046060520253

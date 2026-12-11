@@ -51,6 +51,7 @@ from two_point import detect_multi_scale_templates, check_pin
 METHOD_NORMAL = "normal"
 METHOD_AI = "ai"
 METHOD_AIP = "aip"            # AI image processing (ai_processing.py)
+METHOD_CB = "color_blob"      # Colour blob (color_blob/, colour + area)
 METHOD_PT = "part_train"      # Part Train (part_train/, deep learning)
 SCALES = [0.1, 0.2, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0]
 AI_SPEEDS = ["accurate", "balanced", "fast"]
@@ -733,9 +734,52 @@ def detect_pt(image, cfg, area_dir=None):
     return infer.detect(image, cfg, area_dir)
 
 
+def cb_available():
+    """(ok, reason).  Colour blob needs the color_blob folder."""
+    try:
+        from color_blob import infer as _cbi  # noqa: F401
+        return True, ""
+    except Exception as e:
+        return False, ("Colour blob is not installed on this PC "
+                       f"({type(e).__name__}: {e}).  Needed: the color_blob "
+                       "folder next to the program.")
+
+
+def detect_cb(image, cfg, area_dir=None):
+    """Colour blob (colour model + blob area rules of the area).
+    Same return shape as the other methods: (matches, output, mask)."""
+    ok, why = cb_available()
+    if not ok:
+        raise RuntimeError(why)
+    from color_blob import infer as _cbi
+    return _cbi.detect(image, cfg, area_dir)
+
+
+def cb_judge(ok, summ, area_dir=None):
+    """The area's OK combined with its blob rules (last detect_cb in this
+    thread).  summ gets "cb": {ok, text, short, total, ...}."""
+    try:
+        from color_blob import infer as _cbi
+    except Exception:
+        return ok, summ
+    return _cbi.judge_into(ok, summ, area_dir)
+
+
+def pt_judge(ok, summ, matches, cfg, area_dir=None):
+    """Part Train: the area's OK combined with its OK / NG rule (which
+    parts must / must not be found).  summ gets "pt_rule"."""
+    try:
+        from part_train import rules as _ptr
+    except Exception:
+        return ok, summ
+    return _ptr.judge_into(ok, summ, matches, cfg, area_dir)
+
+
 def detect_area(image, templates, cfg, config=None, name=None, key=None,
                 shots=None, masters=None, area_dir=None):
     """Run the method chosen for this area.  cfg = the area's settings."""
+    if str(cfg.get("method", METHOD_NORMAL)) == METHOD_CB:
+        return detect_cb(image, cfg, area_dir)
     if str(cfg.get("method", METHOD_NORMAL)) == METHOD_PT:
         return detect_pt(image, cfg, area_dir)
     if str(cfg.get("method", METHOD_NORMAL)) == METHOD_AIP:
@@ -1198,6 +1242,8 @@ def run_areas(frame, children_data, dist_thr, analyze_pins, only=None,
             if area_dir is not None and meth == METHOD_AIP:
                 adir = area_dir(n)
                 masters = _masters_for(adir)
+            if area_dir is not None and meth == METHOD_CB:
+                adir = area_dir(n)
             if area_dir is not None and meth == METHOD_PT:
                 adir = area_dir(n)
             matches, output, mask = detect_area(
@@ -1237,6 +1283,10 @@ def run_areas(frame, children_data, dist_thr, analyze_pins, only=None,
                 summ["in_range"] = sum(1 for p in pins if p["in_range"])
                 summ["rel"] = rsumm
                 ok = ok and rok
+        if cfg.get("method") == METHOD_CB:    # blob rules decide too
+            ok, summ = cb_judge(ok, summ, adir)
+        if cfg.get("method") == METHOD_PT and cfg.get("pt_rule"):
+            ok, summ = pt_judge(ok, summ, matches, cfg, adir)
         res.update(matches=matches, output=output, mask=mask, ok=ok,
                    pins=pins, summ=summ, area_thr=area_thr,
                    position_check=mode)
@@ -1254,6 +1304,13 @@ def warm_area(cd, key, area_dir):
             return False
         aip_get(key, _masters_for(area_dir), tmpl, cfg, area_dir=area_dir)
         return True
+    if meth == METHOD_CB:
+        try:
+            from color_blob import infer as _cbi
+            _cbi.get(area_dir)
+            return True
+        except Exception:
+            return False
     if meth != METHOD_AI or not ai_available()[0]:
         return False
     speed = str(cfg.get("ai_speed", "balanced"))

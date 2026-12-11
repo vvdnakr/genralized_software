@@ -82,6 +82,9 @@ ACTION_HELP = {
     "limit": "Use only when ALL objects were found but are a little out of "
              "place. A bigger number lets more out-of-place parts pass."}
 MIN_TEMPLATE_PX = 8
+# Colour blob (apply_color_blob_patch.py): judged by colour + area
+TECHNIQUE_LABEL.setdefault("color_blob", "Colour blob (area)")
+SIMPLE_TECH.setdefault("color_blob", "Colour check (glue / paint area)")
 
 
 # ----------------------------------------------------------------------------
@@ -196,6 +199,8 @@ def recovery_actions(cfg, area_dir):
         return []        # improved by training again, not templates
     if method == METHOD_AIP:
         return ["master", "template"]          # master = recommended
+    if method == "color_blob":
+        return []        # improved by marking a shot + training again
     if method == METHOD_AI:
         return ["shot"] if len(load_calib(area_dir)) >= 2 else ["template"]
     return ["template"]
@@ -429,6 +434,22 @@ def diagnose(diag, scene_limit=None):
         sug, lo, hi = _limit_range(lim, worst)
         out.update(limit=float(lim or 0), worst=float(worst), suggest=sug,
                    lo=lo, hi=hi)
+        return out
+    cb = summ.get("cb") or {}
+    if cb.get("text") and not cb.get("ok", True):    # colour blob
+        out.update(kind="colour", text=(
+            "The colour check of this area said NG: "
+            + "; ".join(cb["text"]) + ".  If the part is good, add this "
+            "picture as a shot in Colour Blob, mark it and train again "
+            "(or widen the area limits in step 4)."))
+        return out
+    ptr = summ.get("pt_rule") or {}
+    if ptr.get("text") and not ptr.get("ok", True):    # Part Train
+        out.update(kind="parts", text=(
+            "The OK / NG rule of this area said NG: "
+            + "; ".join(ptr["text"]) + ".  If the part is good, check "
+            "the rule (scene step 3, 'OK / NG rule') or train the "
+            "model with more pictures of these parts."))
         return out
     if d.get("scene_rel"):
         nums = [float(x) for x in re.findall(r":(\d+(?:\.\d+)?)px",

@@ -272,7 +272,6 @@ def main(path):
                       started=time.time())
     url = kc.kernel_url(*kid.split("/")[:2])
     emit("cloud", url=url, kernel=kid, relay=bool(topic))
-    log(f"Kaggle notebook: {url}")
     seen = Seen()
     stop_flag = threading.Event()
     lid = f"{kid}/{ver}" if ver else kid
@@ -281,6 +280,7 @@ def main(path):
     th.start()
     sent = set()
     last, word, t0 = None, "queued", time.time()
+    raw_last, hinted, last_tick = None, False, 0.0
     while True:
         for f, w in (("STOP", "stop"), ("KILL", "kill")):
             if w not in sent and os.path.isfile(os.path.join(run_dir, f)):
@@ -297,10 +297,32 @@ def main(path):
                         f"({url}) - 'Cancel run'", "warn")
         try:
             r = api.kernels_status(kid)
-            word = kc.status_word(getattr(r, "status", r))
+            raw = getattr(r, "status", r)
+            word = kc.status_word(raw)
             msg = getattr(r, "failure_message", None) or ""
         except Exception as e:                          # noqa: BLE001
-            word, msg = "unknown", str(e)
+            raw, word, msg = None, "unknown", kc.friendly(str(e))
+        if str(raw) != raw_last:            # what Kaggle really says
+            raw_last = str(raw)
+            log(f"Kaggle status: {str(raw).split('.')[-1]}"
+                + (f" - {msg}" if msg else ""))
+        if word in ("queued", "unknown") and seen.keys:
+            word = "running"           # the notebook already prints its log
+        waited = (time.time() - t0) / 60.0
+        if word == "queued" and time.time() - last_tick > 60:
+            last_tick = time.time()
+            if last == "queued":
+                emit("stage", text=f"Waiting for a Kaggle machine… "
+                     f"{waited:.0f} min")
+        if word == "queued" and waited > 6 and not hinted:
+            hinted = True
+            log("Still waiting for Kaggle after 6 min. Usual reasons: "
+                "(1) the weekly GPU hours are used up (kaggle.com -> "
+                "Settings, 'Quotas'); (2) another notebook of yours is "
+                "already running on a GPU - an interactive notebook left "
+                "open in the browser counts too: stop it; (3) Kaggle is "
+                "busy - it starts by itself. Press 'Open on Kaggle' to see "
+                "what the notebook page says.", "warn")
         if word != last:
             emit("stage", text={"queued": "Waiting for a Kaggle machine…",
                                 "running": "Training on Kaggle…",
