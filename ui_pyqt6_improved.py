@@ -57,6 +57,26 @@ except ImportError:     # vision_detect.py not patched yet
         return False, ("Part Train is not set up: run  python "
                        "apply_part_train_patch.py  next to the program.")
 import ng_recovery as ngr       # NG recheck + Master/Template addition
+METHOD_OCR = "ocr"              # OCR: text reading areas
+try:                            # OCR (ocr_area.py, ocr_engine.py ...)
+    import ocr_area
+    import ocr_ui
+    OCR_AVAILABLE, OCR_WHY = ocr_area.oe.available()
+    # OCR areas are read here; every other area goes to vision_detect
+    run_areas = ocr_area.wrap_run_areas(run_areas, object_center)
+    detect_area = ocr_area.wrap_detect_area(detect_area)
+except Exception as _ocr_e:       # noqa: BLE001  # OCR
+    ocr_area = ocr_ui = None
+    OCR_AVAILABLE, OCR_WHY = False, f"OCR not available: {_ocr_e}"
+METHOD_CLS = "classify"         # CLS: compare with master objects
+try:                            # CLS (classify_area.py ...)
+    import classify_area
+    import classify_ui
+    CLS_AVAILABLE, CLS_WHY = classify_area.ce.available()
+except Exception as _cls_e:       # noqa: BLE001
+    classify_area = classify_ui = None
+    CLS_AVAILABLE = False
+    CLS_WHY = f"Classification not available: {_cls_e}"
 from two_point import (
     ParentModelManager,
     detect_multi_scale_templates,
@@ -64,6 +84,28 @@ from two_point import (
 )
 from qr_reader import (QrReader, QrRules, QrResult, norm_from_rect,
                        available_backends)
+try:                            # barcode -> part, part rules
+    import cycle_rules
+    import cycle_rules_ui
+    CR_AVAILABLE = True
+except Exception as _cr_e:       # noqa: BLE001
+    cycle_rules = cycle_rules_ui = None
+    CR_AVAILABLE = False
+    print(f"part rules not available: {_cr_e}")
+
+
+def _cr_barcode_scene(store, scene):
+    """True when the scene reads a barcode (part rules) - such a scene
+    counts as a scene even without areas."""
+    if not CR_AVAILABLE:
+        return False
+    try:
+        return cycle_rules.has_barcode(
+            cycle_rules.load_rules(store._parent_dir(scene)))
+    except Exception:            # noqa: BLE001
+        return False
+
+
 import plc_s7                   # Siemens S7 PLC link (python-snap7)
 
 MODELS_BASE = "models"
@@ -282,12 +324,15 @@ class HeadManager:
         if not raw:
             return []
         store = self.get_parent_store(head)
-        return [p for p in raw if store.list_children(p)]
+        return [p for p in raw if store.list_children(p)
+                or _cr_barcode_scene(store, p)]
 
     def drop_scene_if_empty(self, head, scene):
         """Forget a saved scene that has neither areas nor QR scanners."""
         if self.get_parent_store(head).list_children(scene):
             return
+        if _cr_barcode_scene(self.get_parent_store(head), scene):
+            return                   # barcode scene (part rules)
         if any(q["scene"] == scene for q in self.get_qr_scanners(head)):
             return
         cfg = self._load(head)
@@ -505,6 +550,7 @@ class HeadManager:
             "product_id": "", "product_name": "",
             "operator_id": "", "created_by": "", "machine_no": "",
             "file_format": "txt",
+            "check_previous": True,       # ask MES about the station before
             "block_on_prev_fail": True,   # honoured in LOCKED (production) mode
             "upload_images": True,
             "defect_type": "Pin Bend",
@@ -4907,11 +4953,22 @@ class MesDialog(QDialog):
         lay.addWidget(vbox)
         self._val_refresh()
 
+        self.var_prev = BVar(QCheckBox(
+            "Check the previous station in MES after every barcode scan"))
+        self.var_prev.c.setToolTip(
+            "Off: every scanned part can be tested. MES is not asked if it "
+            "passed the station before,\nor if it already passed this "
+            "station. The results are still sent to MES.")
+        self.var_prev.set(bool(cfg.get("check_previous", True)))
+        lay.addWidget(self.var_prev.c)
+
         self.var_block = BVar(QCheckBox(
             "Do not allow a part that failed the station before this one "
             "(applies once the screen is locked for production)"))
         self.var_block.set(bool(cfg.get("block_on_prev_fail", True)))
         lay.addWidget(self.var_block.c)
+        self.var_block.c.setEnabled(self.var_prev.get())
+        self.var_prev.c.toggled.connect(self.var_block.c.setEnabled)
 
         self.var_imgs = BVar(QCheckBox(
             "Send the result pictures to MES after every part"))
@@ -4985,6 +5042,7 @@ class MesDialog(QDialog):
         d = {k: self.vars[k].get().strip() for k, _, _ in self.FIELDS}
         d["validation_serials"] = list(self._val_serials)
         d["enabled"] = bool(self.var_enabled.get())
+        d["check_previous"] = bool(self.var_prev.get())
         d["block_on_prev_fail"] = bool(self.var_block.get())
         d["upload_images"] = bool(self.var_imgs.get())
         return d
@@ -5024,7 +5082,9 @@ class MesDialog(QDialog):
         self.app.heads.set_mes(self.head, **cfg)
         self.app.comm_log.add("EVT", f"MES config saved for model "
                                      f"'{self.head}' "
-                                     f"(enabled={cfg['enabled']})")
+                                     f"(enabled={cfg['enabled']}, "
+                                     f"check_previous="
+                                     f"{cfg['check_previous']})")
         Message.ok(self, "SAVED",
                    f"The MES settings for '{self.head}' are saved.")
 
@@ -5374,6 +5434,7 @@ class HeadScreen(BaseScreen):
         # cycle tracking: a cycle completes when EVERY scene has been run
         # (in any order — scene1 then scene2, or one RUN MODEL)
         self.cycle_scene_results = {}
+        self._cr_clear()  # init: part rules cycle data
         # area-by-area result of the cycle that is running now, and the one
         # that finished last (shown under Details and in the Dashboard)
         self.cycle_areas = {}          # {scene: {area: bool}}
@@ -5739,8 +5800,10 @@ class HeadScreen(BaseScreen):
                 " border-radius: 5px; font-size: 9pt;")
             self.mes_msg_lbl.setVisible(not locked)
             mcl.addWidget(self.mes_msg_lbl)
-            mcl.addWidget(styled_btn(mcard, "Check Again",
-                                     self.mes_recheck, color="#44444e"))
+            if self.mes_cfg.get("check_previous", True):
+                mcl.addWidget(styled_btn(mcard, "Check Again",
+                                         self.mes_recheck,
+                                         color="#44444e"))
             nv = len(self.mes_cfg.get("validation_serials") or [])
             if nv and not locked:
                 mcl.addWidget(hint_label(
@@ -5851,6 +5914,8 @@ class HeadScreen(BaseScreen):
                          f"{self.mes_cfg.get('stage_id', '?')} "
                          f"'{self.mes_cfg.get('stage_name', '')}' @ "
                          f"{self.mes_cfg.get('mes_ip', '?')}")
+                if not self.mes_cfg.get("check_previous", True):
+                    self.log("[MES] previous station check is OFF")
             self._set_mes_status("idle", "")
         elif self.mes_cfg.get("enabled") and not self.finished:
             self.log("MES is enabled but the model is not finished — no MES "
@@ -6478,6 +6543,7 @@ class HeadScreen(BaseScreen):
             "idle":     ("Waiting for the barcode", C_MUTED),
             "checking": ("Checking this part...", C_WARN),
             "pass":     ("Previous station passed", C_OK),
+            "skipped":  ("Previous station not checked", C_WARN),
             "all_passed": ("Already passed by this station", C_NG),
             "fail":     ("Previous station failed", C_NG),
             "error":    ("MES not connected", C_NG),
@@ -6514,6 +6580,22 @@ class HeadScreen(BaseScreen):
     def mes_check_previous(self, serial):
         """Scan -> ask MES whether this part passed the previous station."""
         if not self.mes or not self.mes_active:
+            return
+        if not self.mes_cfg.get("check_previous", True):
+            # switched off in the MES settings: nothing is asked
+            self._mes_check_id += 1
+            # that question also renewed an old login: log in again
+            # before the result of this part is sent
+            self.mes.logged_in = False
+            self._set_mes_status("skipped", "switched off in the MES "
+                                            "settings")
+            self.log(f"[MES] previous station NOT checked for '{serial}' "
+                     "(switched off in the MES settings)")
+            self.app.comm_log.add("EVT", f"MES prev-stage SKIPPED "
+                                         f"'{serial}' (switched off)")
+            if self.scanner_cfg.get("send_to_client", True):
+                self._try_send_barcode()
+            self._update_scan_panel()
             return
         self._set_mes_status("checking", f"serial '{serial}'...")
         self.log(f"[MES] previous stage check for '{serial}'...")
@@ -6642,6 +6724,8 @@ class HeadScreen(BaseScreen):
             return False, "MES is still submitting the previous cycle — wait"
         if self.validation_mode and self.scan_value:
             return True, ""          # validation part: MES not involved
+        if not self.mes_cfg.get("check_previous", True):
+            return True, ""          # switched off in the MES settings
         if self.mes_prev_state == "all_passed":
             # allowed again only for the serial the master unlocked
             if self.scan_value and self._passed_override == self.scan_value:
@@ -7120,6 +7204,7 @@ class HeadScreen(BaseScreen):
             self.back_to_live()
         self.qr_state = "idle"
         self.cycle_scene_results = {}
+        self._cr_clear()  # stop: forget the part
         self.cycle_areas, self.cycle_started = {}, None
         self._set_validation(False)
         self._set_cycle_result(None)
@@ -7309,6 +7394,8 @@ class HeadScreen(BaseScreen):
         for q in self.app.heads.qr_scanners_for_scene(self.head, scene):
             if q["master"]:        # the master is read by the button, never
                 continue           # as part of a scene run
+            if getattr(self, "_cr_used_qr", {}).get(scene) == q["id"]:
+                continue           # read by the barcode step already
             rules = QrRules.from_dict(q)
             try:
                 res = QrReader().read_stream(
@@ -7372,6 +7459,7 @@ class HeadScreen(BaseScreen):
             self._passed_override = None
         self._mes_reset_cycle_data()
         self.cycle_scene_results = {}
+        self._cr_clear()  # new serial = new part
         self.cycle_areas, self.cycle_started = {}, None
         validation = validation or self._is_validation_serial(code)
         self._set_validation(validation)
@@ -7499,6 +7587,7 @@ class HeadScreen(BaseScreen):
         """Called when EVERY scene of the model has been run once."""
         scenes = dict(self.cycle_scene_results)
         self.cycle_scene_results = {}
+        self._cr_clear()  # end of cycle: next part
         serial = self.scan_value
         validation = self.validation_mode
         self._archive_cycle(all_ok, serial, validation)
@@ -7577,7 +7666,9 @@ class HeadScreen(BaseScreen):
             cm = self.parent_store.get_child_manager(p)
             for cname, d in loaded:
                 if d["config"].get("method") in (METHOD_AI, METHOD_AIP,
-                                                 "part_train", "color_blob"):
+                                                 "part_train", "color_blob",
+                                                 METHOD_OCR,  # OCR
+                                                 METHOD_CLS):  # CLS
                     jobs.append((d, f"{self.head}/{p}/{cname}",
                                  os.path.dirname(cm._paths(cname)["config"])))
         if not jobs:
@@ -7601,6 +7692,9 @@ class HeadScreen(BaseScreen):
                 if not self._alive:
                     return
                 try:
+                    if d["config"].get("method") == METHOD_OCR:  # OCR
+                        n += bool(ocr_area and ocr_area.warm(d))
+                        continue
                     if d["config"].get("method") == "part_train":
                         n += bool(warm_pt(d, adir))
                         continue
@@ -7876,6 +7970,8 @@ class HeadScreen(BaseScreen):
                 return
             self._blocked_popup(reason)
             return
+        if not self._cr_prepare(scope):
+            return
         eth_ok, cam_ok = self.app.hardware_ok(self)   # popup if broken
         if not eth_ok:
             self.log("Warning: the network cable is not connected")
@@ -7943,6 +8039,151 @@ class HeadScreen(BaseScreen):
             return
         Message.warn(self, "CANNOT TEST THIS PART", str(reason))
 
+    # ------------------------------------------------------------------
+    # PART RULES  (cycle_rules.py): barcode -> part, data shared between the
+    # scenes of one part, every area judged with the rules of its scene
+    # ------------------------------------------------------------------
+    def _cr_clear(self):
+        """New part: forget the barcode / part / results of the last one."""
+        if CR_AVAILABLE:
+            if getattr(self, "cycle", None) is None:
+                self.cycle = cycle_rules.CycleData()
+            else:
+                self.cycle.clear()
+        self._cr_scans, self._cr_used_qr = {}, {}
+
+    def _cr_scene_dir(self, scene):
+        return self.parent_store._parent_dir(scene)
+
+    def _cr_prepare(self, scope):
+        """UI thread, before the picture is taken: a scene whose barcode
+        comes from the HANDHELD scanner asks for the scan now.  No scan
+        (Esc / wait limit) is not a stop: the scene runs and its barcode
+        result is NG."""
+        self._cr_scans = {}
+        if not CR_AVAILABLE or scope[0] not in ("head", "parent"):
+            return True                 # an area run reads no barcode
+        scenes = (self.app.heads.list_parents(self.head)
+                  if scope[0] == "head" else [scope[1]])
+        for scene in scenes:
+            bc = cycle_rules.load_rules(self._cr_scene_dir(scene))["barcode"]
+            if bc["source"] != "scanner":
+                continue
+            limit = bc["wait_s"] if bc["wait_limit"] else 0
+            self.busy = True            # no second trigger while scanning
+            try:
+                code = QuickScanInput.ask(
+                    self, prompt=f"SCAN BARCODE  -  scene {scene}",
+                    sub=("scan the part label"
+                         + (f"  (wait limit {limit:g} s)" if limit else
+                            "  (Esc = cancel)")),
+                    timeout_s=limit)
+            finally:
+                self.busy = False
+                self.setFocus(Qt.FocusReason.OtherFocusReason)
+            code = str(code or "").strip() or None
+            self._cr_scans[scene] = code
+            if code is None:
+                self.log(f"[barcode] {scene}: no barcode scanned"
+                         + (" within the wait limit" if limit else ""))
+        return True
+
+    def _cr_barcode_step(self, scene, child_filter, results, logs):
+        """Worker thread: read the barcode of a barcode scene, map it to a
+        part name and keep it in the cycle data (result 'QR:barcode')."""
+        cyc = getattr(self, "cycle", None)
+        if cyc is None or child_filter is not None:
+            return
+        self._cr_used_qr.pop(scene, None)
+        try:
+            rules = cycle_rules.load_rules(self._cr_scene_dir(scene))
+            src = rules["barcode"]["source"]
+            if src == "none":
+                return
+            code, how = None, ""
+            if src == "serial":
+                code = self.scan_value or None
+                how = "part serial" if code else "no part serial scanned"
+            elif src == "scanner":
+                code = self._cr_scans.get(scene)
+                how = "handheld scanner" if code else "nothing scanned"
+            else:                                    # camera
+                qc = self.app.app_config.data["qr"]
+                q = next((x for x in self.app.heads.qr_scanners_for_scene(
+                    self.head, scene) if not x["master"]), None)
+                if q is not None:          # its region; not read twice
+                    self._cr_used_qr[scene] = q["id"]
+                res = QrReader().read_stream(
+                    self.app.camera.qr_source(),
+                    QrRules.from_dict(q) if q else QrRules(),
+                    q.get("roi_norm") if q else None,
+                    timeout_s=float(qc.get("scene_timeout_s", 3.0)),
+                    min_agree=int(qc.get("min_agree", 2)))
+                code = res.value if res.ok else None
+                how = "camera" if res.ok else f"camera: {res.reason}"
+            table = cycle_rules.load_map(self.app.heads._head_dir(self.head))
+            ok, part, text = cycle_rules.judge_barcode(code, table)
+            if code is None:
+                text = f"no barcode ({how})"
+        except Exception as e:                       # noqa: BLE001
+            code, part, ok = None, None, False
+            text = f"barcode read error: {e}"
+        cyc.set_barcode(scene, code, part, text)
+        entry = {"detected": 1 if code else 0, "master": 1, "ok": bool(ok),
+                 "pins": {}, "qr": code or "", "reason": text,
+                 "part": part}
+        results.setdefault(scene, {})["QR:barcode"] = entry
+        cyc.set_scene(scene, {"QR:barcode": entry}, bool(ok))
+        logs.append(f"[{scene}] barcode: {text}")
+        logs.append(f" {'QR:barcode':<12} {'OK ' if ok else 'NG '} "
+                    + (f"part {part}" if part else text))
+
+    def _cr_barcode_box(self, scene, results, frame_w, child_boxes,
+                        scene_parts):
+        """The barcode result as a box on the result picture."""
+        b = (results.get(scene) or {}).get("QR:barcode")
+        if b is None:
+            return False
+        txt = (f"BARCODE {'OK' if b['ok'] else 'NG'}  "
+               + (f"part {b['part']}" if b.get("part")
+                  else str(b.get("reason", "")))[:60])
+        box = (8, 8, max(80, min(frame_w - 16, 640)), 56, txt, bool(b["ok"]))
+        child_boxes.append(box)
+        scene_parts.setdefault(scene, {"pastes": [], "pins": [],
+                                       "boxes": []})["boxes"].append(box)
+        return True
+
+    def _cr_judge(self, scene, found, logs):
+        """Worker thread: {area: judgement} with the scene's part rules,
+        {} when the scene has none (every area judged as before)."""
+        cyc = getattr(self, "cycle", None)
+        if cyc is None:
+            return {}
+        try:
+            rules = cycle_rules.load_rules(self._cr_scene_dir(scene))
+            if not cycle_rules.rules_active(rules):
+                return {}
+            logs.append(f"[{scene}] part rules: {cyc.describe()}")
+            return cycle_rules.judge_areas(rules, scene, found, cyc)
+        except Exception as e:                       # noqa: BLE001
+            logs.append(f"[{scene}] part rules ERROR: {e} - every area NG")
+            return {a: {"ok": False, "own_ok": False, "rule": True,
+                        "why": [f"part rules error: {e}"]} for a in found}
+
+    def _cr_store_scene(self, scene, found, results):
+        """Worker thread: the judged results of this scene go into the cycle
+        data, so a later scene can use them (scene.area.ok ...)."""
+        cyc = getattr(self, "cycle", None)
+        if cyc is None:
+            return
+        res = results.get(scene) or {}
+        data = {}
+        for a, r in res.items():
+            base = found.get(a) if isinstance(found, dict) else None
+            data[a] = dict(base, ok=r.get("ok")) if base else r
+        cyc.set_scene(scene, data,
+                      bool(res) and all(r.get("ok") for r in res.values()))
+
     def _run_group(self, plan, frame, dist_thr, logs, results, gen=None,
                    geo=None):
         """Run the scenes of `plan` on one camera picture.
@@ -7967,14 +8208,19 @@ class HeadScreen(BaseScreen):
         for parent_name, child_filter in plan:
             if stop():
                 break
+            self._cr_barcode_step(parent_name, child_filter, results, logs)
+            any_output = self._cr_barcode_box(
+                parent_name, results, frame_w, child_boxes,
+                scene_parts) or any_output
             t_load = time.time()
             children_data = cached_children(self.parent_store, parent_name)
             t_load = time.time() - t_load
             if not children_data or (child_filter is not None and not any(
                     n in child_filter for n, _ in children_data)):
-                logs.append(f"[{parent_name}] no loadable areas.")
+                if "QR:barcode" not in results.get(parent_name, {}):
+                    logs.append(f"[{parent_name}] no loadable areas.")
                 continue
-            results[parent_name] = {}
+            results.setdefault(parent_name, {})   # keeps QR:barcode
             sp = scene_parts.setdefault(parent_name,
                                         {"pastes": [], "pins": [],
                                          "boxes": []})
@@ -7985,6 +8231,9 @@ class HeadScreen(BaseScreen):
                 logs.append(f"[{parent_name}] picture size {sc:g}x")
             cmgr = self.parent_store.get_child_manager(parent_name)
             t_det = time.time()
+            if ocr_area is not None:      # OCR: {barcode} {part} {serial}
+                ocr_area.context_from(getattr(self, "cycle", None),
+                                      self.scan_value)
             found = run_areas(sframe, children_data, dist_thr, analyze_pins,
                               only=child_filter,
                               key_prefix=f"{self.head}/{parent_name}",
@@ -7992,6 +8241,7 @@ class HeadScreen(BaseScreen):
                               area_dir=lambda n, m=cmgr: os.path.dirname(
                                   m._paths(n)["config"]))
             t_det = time.time() - t_det
+            judged = self._cr_judge(parent_name, found, logs)
             logs.append(f"[{parent_name}] time: detection "
                         f"{1000 * t_det:.0f} ms"
                         + (f", reading the areas {1000 * t_load:.0f} ms"
@@ -8033,8 +8283,20 @@ class HeadScreen(BaseScreen):
                                  "scene_rel": r.get("scene_rel"),
                                  "master_n": r.get("master_n"),
                                  "detected": len(r.get("matches") or [])}}
+                    if r.get("method") in (METHOD_OCR, METHOD_CLS):  # no pins
+                        geo[(parent_name, child_name)]["diag"] = None
                 tag = {METHOD_AI: " [AI]", METHOD_AIP: " [AI trained]"}.get(
                     r.get("method"), "")
+                if r.get("cls"):                  # CLS: name + likeness
+                    tag += "  " + classify_area.short_text(r["cls"])
+                    if r["cls"]["why"]:
+                        logs.append(f" {child_name:<12} CLASS NG: "
+                                    + "; ".join(r["cls"]["why"]))
+                if r.get("ocr"):                  # OCR: text in the log
+                    tag += "  " + ocr_area.short_text(r["ocr"])
+                    if r["ocr"]["why"]:
+                        logs.append(f" {child_name:<12} OCR NG: "
+                                    + "; ".join(r["ocr"]["why"]))
                 if r.get("skipped"):
                     logs.append(f" {child_name:<12} NG  SKIPPED: "
                                 f"{r['skipped']}")
@@ -8051,6 +8313,12 @@ class HeadScreen(BaseScreen):
                     continue
                 matches, output, mask = r["matches"], r["output"], r["mask"]
                 ok, pins, summ = r["ok"], r["pins"], r["summ"]
+                jd = judged.get(child_name)   # part rule of this area
+                if jd is not None and jd.get("rule"):
+                    ok = bool(jd["ok"])
+                    tag += (f"  [part rule {'OK' if ok else 'NG'}"
+                            + (": " + "; ".join(jd["why"])
+                               if jd["why"] else "") + "]")
                 if (summ or {}).get("pt_rule"):      # Part Train OK/NG rule
                     tag += "  " + summ["pt_rule"].get("short", "")
                     if not summ["pt_rule"].get("ok", True):
@@ -8074,6 +8342,23 @@ class HeadScreen(BaseScreen):
                     "detected": len(matches), "master": master_n,
                     "ok": ok, "pins": summ, "objects": objects,
                     "image_scale": sc, "method": r.get("method", "normal")}
+                if r.get("cls"):                  # CLS
+                    results[parent_name][child_name]["cls"] = dict(r["cls"])
+                    if not r["cls"]["ok"]:
+                        results[parent_name][child_name]["reason"] = \
+                            "; ".join(r["cls"]["why"])
+                if r.get("ocr"):                  # OCR: text + client message
+                    results[parent_name][child_name]["ocr"] = dict(r["ocr"])
+                    if not r["ocr"]["ok"]:
+                        results[parent_name][child_name]["reason"] = \
+                            "; ".join(r["ocr"]["why"])
+                if jd is not None and jd.get("rule"):
+                    results[parent_name][child_name]["rule"] = {
+                        "ok": ok, "why": jd["why"],
+                        "part": self.cycle.part}
+                    if not ok:
+                        results[parent_name][child_name]["reason"] = \
+                            "; ".join(jd["why"])
                 where = ""
                 if r.get("inside"):
                     where = (f"   in {r['inside'][0]}#{r['inside'][1]} "
@@ -8116,8 +8401,10 @@ class HeadScreen(BaseScreen):
                 else:
                     logs.append(f" {child_name:<12} "
                                 f"{'OK ' if ok else 'NG '}"
-                                f" {len(matches)} found "
-                                f"(no master pins){tag}{where}")
+                                + ("" if r.get("ocr") or r.get("cls") else
+                                   f" {len(matches)} found "
+                                   "(no master pins)")
+                                + f"{tag}{where}")
                 # paste the drawn region back at camera-picture size
                 X0, Y0 = int(round(x0 * k)), int(round(y0 * k))
                 X1 = min(frame_w, int(round(x1 * k)))
@@ -8148,6 +8435,11 @@ class HeadScreen(BaseScreen):
                     count_txt = f"{len(matches)}/{master_n}"
                 child_boxes.append(
                     (X0, Y0, X1 - X0, Y1 - Y0,
+                     ocr_area.box_label(child_name, dict(r["ocr"], ok=ok))
+                     if r.get("ocr") else              # OCR
+                     classify_area.box_label(child_name,
+                                             dict(r["cls"], ok=ok))
+                     if r.get("cls") else              # CLS
                      f"{child_name} {'OK' if ok else 'NG'} "
                      f"{count_txt}{shift_txt}", ok))
                 sp["boxes"].append(child_boxes[-1])
@@ -8176,6 +8468,7 @@ class HeadScreen(BaseScreen):
                                          results, child_boxes, logs):
                     any_output = True
                 sp["boxes"].extend(child_boxes[n0:])
+            self._cr_store_scene(parent_name, found, results)
 
         return {"frame": frame, "out_frame": out_frame, "proc": proc,
                 "child_boxes": child_boxes, "pin_overlays": pin_overlays,
@@ -8515,11 +8808,31 @@ class HeadScreen(BaseScreen):
     # ------------------------------------------------------------------
     # results to the machine (client)
     # ------------------------------------------------------------------
+    def _ocr_send(self, items):
+        """OCR text to the client (prefix + text), like the master QR."""
+        for scene, area, msg in items:                  # OCR
+            if self.app.engine.enabled:
+                n = self.app.engine.send(msg, why=f"OCR {scene}/{area}")
+                self.log(f"[OCR] {scene}/{area} -> client: '{msg}'"
+                         + ("" if n else "  (no client connected)"))
+            else:
+                self.app.comm_log.add("EVT", f"OCR '{msg}' NOT sent "
+                                             "(comm OFF)")
+                self.log(f"[OCR] comm OFF - '{msg}' not sent")
+
     def _send_results(self, scope, results, final=False):
+        msgs = {"before": [], "after": []}
+        if ocr_area is not None:                      # OCR
+            try:
+                msgs = ocr_area.client_messages(results)
+            except Exception:                         # noqa: BLE001
+                self.log("OCR message ERROR:\n" + traceback.format_exc())
+        self._ocr_send(msgs["before"])
         try:
             self.app.engine.send_results(self.comm_cfg, scope, results)
         except Exception:
             self.log("send_results ERROR:\n" + traceback.format_exc())
+        self._ocr_send(msgs["after"])
         if final:
             # the part is finished for the machine: if it disconnects now,
             # that is normal (no 'machine disconnected' popup)
@@ -9329,6 +9642,8 @@ class NgRecoveryFlow:
             return None
         cfg = data["config"]
         method = cfg.get("method", METHOD_NORMAL)
+        if method in (METHOD_OCR, METHOD_CLS):  # no master / template here
+            return None
         actions, why_not = ngr.recovery_actions(cfg, p["dir"]), ""
         if method == METHOD_AIP and not aip_available()[0]:
             actions, why_not = [], "AI Image Processing not installed"
@@ -9356,9 +9671,17 @@ class NgRecoveryFlow:
             info = self._area(scene, area)
             if info is None:
                 info = {"scene": scene, "area": area, "technique":
+                        "Classification" if res.get("cls") else  # CLS
+                        "Text (OCR)" if res.get("ocr") else  # OCR
                         "QR check" if str(area).startswith("QR:")
                         else "-", "actions": [],
-                        "why_not": "Not an area"}
+                        "why_not": ("Add a master or change the threshold "
+                                    "in the scene (Classification)"
+                                    if res.get("cls") else        # CLS
+                                    "Change the OCR settings of the "
+                                    "area in the scene"
+                                    if res.get("ocr") else
+                                    "Not an area")}
             info["reason"] = res.get("reason", "")
             g = self.R.get("geo", {}).get((scene, area)) or {}
             try:
@@ -12453,6 +12776,9 @@ class BuildParentScreen(BaseScreen):
         self.cmb_method.addItem("AI detection", METHOD_AI)
         self.cmb_method.addItem("AI image processing (trained)", METHOD_AIP)
         self.cmb_method.addItem("Part train (deep learning)", METHOD_PT)
+        self.cmb_method.addItem("Text reading (OCR)", METHOD_OCR)  # OCR
+        self.cmb_method.addItem("Classification (compare with master)",
+                                METHOD_CLS)                         # CLS
         self.cmb_method.setToolTip(
             "Normal: fast, the object must look like the template and not "
             "be turned.\nAI: also finds the object when it is turned, "
@@ -12675,6 +13001,40 @@ class BuildParentScreen(BaseScreen):
         for wdg in (self.btn_pt_rule, self.lbl_pt_rule):
             self._tune_rows.append((wdg, wdg, METHOD_PT))
         self._pt_rule = None
+        # OCR: how to read, when OK, what goes to the client (ocr_ui.py)
+        self.btn_ocr = styled_btn(sec3, "OCR settings (read, OK/NG, "
+                                  "client)", self.open_ocr,
+                                  color="#8b5cf6")
+        self.btn_ocr.setToolTip(
+            "Level 1 (fast) to 4 (most accurate), text type, format, "
+            "OK/NG checks (text, date, barcode...) and the text sent "
+            "to the client.")
+        self.lbl_ocr = QLabel("")
+        self.lbl_ocr.setWordWrap(True)
+        self.lbl_ocr.setStyleSheet("color: #c8c8d0; font-size: 8pt;")
+        s3.addWidget(self.btn_ocr, r0 + 15, 0, 1, 2)
+        s3.addWidget(self.lbl_ocr, r0 + 16, 0, 1, 2)
+        for wdg in (self.btn_ocr, self.lbl_ocr):
+            self._tune_rows.append((wdg, wdg, METHOD_OCR))
+        self._ocr_cfg = ocr_area.area_defaults() if ocr_area else {}
+        # CLS: object, OK masters / NG objects, model, threshold
+        self.btn_cls = styled_btn(sec3, "Classification (object, masters, "
+                                  "model)", self.open_cls,
+                                  color="#8b5cf6")
+        self.btn_cls.setToolTip(
+            "Select the object and store it as an OK master (or as an NG "
+            "object), choose the model (ResNet, DINOv2 ...) and how "
+            "much alike the part must be.")
+        self.lbl_cls = QLabel("")
+        self.lbl_cls.setWordWrap(True)
+        self.lbl_cls.setStyleSheet("color: #c8c8d0; font-size: 8pt;")
+        s3.addWidget(self.btn_cls, r0 + 17, 0, 1, 2)
+        s3.addWidget(self.lbl_cls, r0 + 18, 0, 1, 2)
+        for wdg in (self.btn_cls, self.lbl_cls):
+            self._tune_rows.append((wdg, wdg, METHOD_CLS))
+        self._cls_cfg = classify_area.area_defaults() if classify_area \
+            else {}
+        self._cls_masters = []
         clay2.addWidget(sec3)
         self._area_boxes = [sec, sec2, sec3]
         self._box_roi, self._box_tmpl, self._box_tune = sec, sec2, sec3
@@ -12736,6 +13096,7 @@ class BuildParentScreen(BaseScreen):
             s5.addWidget(self.btn_qr_cancel)
             clay2.addWidget(sec5)
             self._qr_refresh_list()
+        self._cr_section(clay2)       # barcode & part rules
         self._box_actions = sec4
 
         rlay.addWidget(section_title("Messages"))
@@ -12823,8 +13184,30 @@ class BuildParentScreen(BaseScreen):
                              if m == METHOD_AIP else
                              "PART TRAIN NOT INSTALLED", why)
                 m = METHOD_NORMAL
+        if m == METHOD_OCR and not OCR_AVAILABLE:     # OCR
+            self.cmb_method.blockSignals(True)
+            self.cmb_method.setCurrentIndex(0)
+            self.cmb_method.blockSignals(False)
+            Message.warn(self, "TEXT READING (OCR) NOT INSTALLED",
+                         OCR_WHY)
+            m = METHOD_NORMAL
+        if m == METHOD_CLS and not CLS_AVAILABLE:     # CLS
+            self.cmb_method.blockSignals(True)
+            self.cmb_method.setCurrentIndex(0)
+            self.cmb_method.blockSignals(False)
+            Message.warn(self, "CLASSIFICATION NOT INSTALLED", CLS_WHY)
+            m = METHOD_NORMAL
+        if m in (METHOD_OCR, METHOD_CLS) and \
+                self.mode == self.MODE_TEMPLATE:
+            self.canvas.select_enabled = False      # no template
+            self.canvas.clear_rect()
+            self.region_snapshot = None
+            self.mode = self.MODE_LIVE
+            self.canvas.fit()
         for l, w, kind in self._tune_rows:
-            show = kind == "both" or m in kind.split()
+            show = (kind == "both" and
+                    m not in (METHOD_OCR, METHOD_CLS)) or \
+                m in kind.split()                    # OCR
             l.setVisible(show)
             w.setVisible(show)
         self.matches = None            # test again with the new method
@@ -12848,7 +13231,9 @@ class BuildParentScreen(BaseScreen):
                 "ai_score": float(self.var_ai_score.get()),
                 "ai_max_angle": float(self.var_ai_angle.get()),
                 "ai_speed": self.cmb_ai_speed.currentData() or "balanced",
-                "ai_params": dict(self.ai_params), **self._aip_form()}
+                "ai_params": dict(self.ai_params), **self._aip_form(),
+                "ocr": dict(getattr(self, "_ocr_cfg", {}) or {}),  # OCR
+                "cls": dict(getattr(self, "_cls_cfg", {}) or {})}  # CLS
 
     # -- place check: fixed / against each other ----------------------------------
     def _pos_changed(self):
@@ -13233,6 +13618,98 @@ class BuildParentScreen(BaseScreen):
 
     def _area_dir(self, name):
         return os.path.dirname(self.child_manager._paths(name)["config"])
+
+    # -- Classification ----------------------------------------------- # CLS
+    def _cls_problem(self):
+        """Why the area cannot be tested yet, or ''."""
+        if classify_area is None or not CLS_AVAILABLE:
+            return CLS_WHY
+        if self.reg is None:
+            return "Draw and confirm the area first."
+        return classify_area.problem(self._cls_cfg, self._cls_masters,
+                                     self.reg[2:4])
+
+    def _show_cls(self):
+        why = self._cls_problem()
+        self.lbl_cls.setText(
+            why or classify_area.summary(self._cls_cfg, self._cls_masters))
+        self.btn_cls.setEnabled(CLS_AVAILABLE and self.reg is not None
+                                and not self.busy)
+
+    def _cls_region(self):
+        """The area now, always at its full size (as a run sees it)."""
+        img = self._ocr_region()
+        w, h = [int(v) for v in self.reg[2:4]]
+        if img is not None and img.shape[:2] != (h, w):
+            raise RuntimeError("the area is partly outside the picture")
+        return img
+
+    def open_cls(self):
+        if classify_ui is None or self.busy or self.reg is None:
+            return
+        dlg = classify_ui.ClassifyDialog(
+            self, sys.modules[__name__], self._cls_cfg, self._cls_masters,
+            grab=self._cls_region,
+            title=f"{self.parent_name} / "
+                  f"{self.current_child_name or self._free_area_name()}")
+        if dlg.exec() == QDialog.DialogCode.Accepted and dlg.result_cfg:
+            self._cls_cfg = dlg.result_cfg
+            self._cls_masters = dlg.result_masters
+            self.matches = None          # test again with the new settings
+            self._set_status("Classification changed - Test Detect, then "
+                             "Save Area")
+        self._update_buttons()
+
+    # -- Text reading (OCR) ------------------------------------------- # OCR
+    def _show_ocr(self):
+        if not hasattr(self, "lbl_ocr"):
+            return
+        if ocr_area is None or not OCR_AVAILABLE:
+            self.lbl_ocr.setText(OCR_WHY)
+            self.btn_ocr.setEnabled(False)
+            return
+        txt = ocr_area.summary(self._ocr_cfg)
+        if self.reg is None:
+            txt = "Draw and confirm the area first.\n" + txt
+        self.lbl_ocr.setText(txt)
+        self.btn_ocr.setEnabled(self.reg is not None and not self.busy)
+
+    def _ocr_region(self):
+        """The area as it looks NOW (a nested area moved with its
+        object) - for the OCR settings window."""
+        frame = self._frame()
+        if frame is None or self.reg is None:
+            return None
+        x, y, w, h = [int(v) for v in self.reg]
+        if self.inside and self.inside.get("anchor"):
+            c = self._locate_inside(frame)
+            if c is None:
+                raise RuntimeError(f"object {self.inside['object']} of "
+                                   f"'{self.inside['area']}' not found")
+            x += int(round(c[0] - self.inside["anchor"][0]))
+            y += int(round(c[1] - self.inside["anchor"][1]))
+        fh, fw = frame.shape[:2]
+        return frame[max(0, y):min(fh, y + h),
+                     max(0, x):min(fw, x + w)].copy()
+
+    def open_ocr(self):
+        if ocr_ui is None or self.busy or self.reg is None:
+            return
+        dlg = ocr_ui.OcrDialog(
+            self, sys.modules[__name__], self._ocr_cfg,
+            grab=self._ocr_region,
+            title=f"{self.parent_name} / "
+                  f"{self.current_child_name or self._free_area_name()}")
+        dlg.head_dir = self.app.heads._head_dir(self.head)
+        if dlg.exec() == QDialog.DialogCode.Accepted and dlg.result_cfg:
+            self._ocr_cfg = dlg.result_cfg
+            self.matches = None          # test again with the new settings
+            self.log("OCR settings changed - press Test Detect, then "
+                     "Save Area")
+            self._set_status("OCR settings changed - Test Detect, then "
+                             "Save Area")
+        self._show_ocr()
+        self._update_buttons()
 
     # -- Part Train -----------------------------------------------------------
     def _pt_dir(self):
@@ -13767,6 +14244,12 @@ class BuildParentScreen(BaseScreen):
         self.reg = (int(x0), int(y0), int(x1 - x0), int(y1 - y0))
         self._fill_inside(self.inside)
         self.log(f"--- Nested area inside '{outer}' object {obj} ---")
+        if self._method() in (METHOD_OCR, METHOD_CLS):  # no template
+            self._set_status(f"Nested in '{outer}' object {obj}: choose "
+                             "how to find it, then open its settings in "
+                             "STEP 3")
+            self._update_buttons()
+            return
         self.start_template()
         self._set_status(f"Nested: drag over the smaller object inside "
                          f"'{outer}' object {obj}, then press Confirm")
@@ -13805,7 +14288,9 @@ class BuildParentScreen(BaseScreen):
         self.btn_confirm_roi.setEnabled(roi_mode and pend)
         self.btn_reset_roi.setEnabled(
             (roi_mode and pend) or self.reg is not None)
-        pt = self._method() == METHOD_PT
+        ocr = self._method() == METHOD_OCR            # OCR: no template
+        cls = self._method() == METHOD_CLS            # CLS: no template
+        pt = self._method() == METHOD_PT or ocr or cls
         self.btn_add_tmpl.setEnabled(
             self.reg is not None and not tmpl_mode and not pt)
         self.btn_confirm_tmpl.setEnabled(tmpl_mode and pend)
@@ -13815,6 +14300,8 @@ class BuildParentScreen(BaseScreen):
                    self.tmpl_count_lbl):
             w_.setVisible(not pt)
         can_test = self.reg is not None and (
+            not self._cls_problem() if cls else       # CLS
+            True if ocr else                          # OCR
             len(self.template_list) > 0 if not pt else self._pt_trained())
         self.btn_test.setEnabled(can_test and not self.busy)
         if hasattr(self, "lbl_aip"):
@@ -13822,7 +14309,8 @@ class BuildParentScreen(BaseScreen):
         if hasattr(self, "btn_nested"):
             self.btn_nested.setVisible(
                 not self.master_scene and not tmpl_mode and bool(
-                    self.template_list) and (self.matches is not None
+                    self.template_list or cls) and (
+                                             self.matches is not None
                                              or self.current_child_saved
                                              or bool(self._editing)))
         self.btn_save.setEnabled(can_test and self.matches is not None)
@@ -13833,6 +14321,10 @@ class BuildParentScreen(BaseScreen):
                                         and not tmpl_mode and not pt)
         if hasattr(self, "lbl_pt"):
             self._show_pt()
+        if hasattr(self, "lbl_cls"):                 # CLS
+            self._show_cls()
+        if hasattr(self, "lbl_ocr"):                 # OCR
+            self._show_ocr()
         # a button that cannot be used yet is hidden, so the operator always
         # sees exactly one next step
         for b in (self.btn_confirm_roi, self.btn_reset_roi,
@@ -14099,8 +14591,13 @@ class BuildParentScreen(BaseScreen):
 
     def test_detect(self):
         pt = self._method() == METHOD_PT
-        if self.busy or self.reg is None or (
-                not self.template_list if not pt else not self._pt_trained()):
+        ocr = self._method() == METHOD_OCR            # OCR
+        cls = self._method() == METHOD_CLS            # CLS
+        if cls and self._cls_problem():
+            return
+        if self.busy or self.reg is None or (not (ocr or cls) and (
+                not self.template_list if not pt else
+                not self._pt_trained())):
             return
         frame = self._frame()
         if frame is None:
@@ -14155,11 +14652,24 @@ class BuildParentScreen(BaseScreen):
             masters = list(self.aip_masters) if aip else None
             if aip and not masters:
                 raise RuntimeError("no master yet - add a template first")
+            if cfg["method"] == METHOD_CLS:             # CLS
+                masters = list(self._cls_masters)
+                cfg["_cut"] = classify_area.cut_of(
+                    x, y, w, h, x0, y0, min(fw, x + w), min(fh, y + h))
             matches, output, mask = detect_area(
                 region, self.template_list, cfg, config=None,
                 key=tkey, shots=shots, masters=masters,
                 area_dir=(self._pt_dir() if cfg["method"] == METHOD_PT
                           else None))
+            if getattr(matches, "cls", None):    # CLS: verdict
+                output = classify_area.footer(output, matches.cls)
+                note += "  " + classify_area.short_text(matches.cls) + (
+                    "  OK" if matches.cls["ok"] else
+                    "  NG: " + "; ".join(matches.cls["why"]))
+            if getattr(matches, "ocr", None):    # OCR: text in the message
+                note += "  " + ocr_area.short_text(matches.ocr) + (
+                    "  OK" if matches.ocr["ok"] else
+                    "  NG: " + "; ".join(matches.ocr["why"]))
             if aip:                         # it trained now if it had to
                 self._aip_sig = aip_signature(masters, self.template_list,
                                               cfg)
@@ -14176,7 +14686,8 @@ class BuildParentScreen(BaseScreen):
                 m["bottom_right"] = (m["bottom_right"][0] + x0 - x,
                                      m["bottom_right"][1] + y0 - y)
             mname = {METHOD_AI: "AI", METHOD_AIP: "AI trained",
-                     METHOD_PT: "Part Train"}.get(
+                     METHOD_PT: "Part Train", METHOD_OCR: "OCR",
+                     METHOD_CLS: "Classification"}.get(
                 cfg["method"], "Normal")
             note += f"  [{mname} {1000 * (time.time() - t0):.0f} ms]"
             self._last_frame_for_save = frame
@@ -14227,7 +14738,8 @@ class BuildParentScreen(BaseScreen):
                          "Open Part Train, make the training pictures and "
                          "train the model, then Test Detect and Save Area.")
             return
-        pt = self._method() == METHOD_PT
+        pt = self._method() in (METHOD_PT, METHOD_OCR,  # no template
+                                METHOD_CLS)
         if self.reg is None or self.matches is None or (
                 not self.template_list and not pt):
             Message.warn(self, "Not ready",
@@ -14264,6 +14776,10 @@ class BuildParentScreen(BaseScreen):
                                        "ai_max_angle", "ai_speed",
                                        "ai_params"]
                  + [k for k, *_ in AIP_PARAMS]}
+        extra["cls"] = (dict(self._cls_cfg)          # CLS settings
+                        if extra["method"] == METHOD_CLS else None)
+        extra["ocr"] = (dict(self._ocr_cfg)          # OCR settings
+                        if extra["method"] == METHOD_OCR else None)
         if extra["method"] == METHOD_AIP and not self._aip_is_trained():
             Message.warn(self, "Not trained",
                          "A master, a template or a training value changed "
@@ -14323,6 +14839,15 @@ class BuildParentScreen(BaseScreen):
             Message.warn(self, "Check the values",
                          "Relation limit must be a number above 0.")
             return
+        if classify_area is not None:                 # CLS: master objects
+            try:
+                classify_area.save_masters(
+                    self._area_dir(self.current_child_name),
+                    self._cls_masters if extra["method"] == METHOD_CLS
+                    else [])
+            except OSError as e:
+                Message.error(self, "Masters not saved", str(e))
+                return
         self._write_extra(self.current_child_name, extra)
         try:
             save_calib(self._area_dir(self.current_child_name),
@@ -14398,6 +14923,11 @@ class BuildParentScreen(BaseScreen):
         if hasattr(self, "lbl_pt_rule"):
             self._pt_rule = None
             self._pt_show_rule()
+        if classify_area is not None:                 # CLS: defaults
+            self._cls_cfg = classify_area.area_defaults()
+        self._cls_masters = []
+        if ocr_area is not None:                      # OCR: defaults
+            self._ocr_cfg = ocr_area.area_defaults()
         if hasattr(self, "lbl_aip"):
             self._show_aip()
         if hasattr(self, "lbl_ai_shots"):
@@ -14520,6 +15050,16 @@ class BuildParentScreen(BaseScreen):
                                  cfg.get("obj_scores"))
             self._pt_rule = cfg.get("pt_rule") or None
             self._pt_show_rule()
+        if classify_area is not None:                 # CLS settings
+            self._cls_cfg = classify_area.area_defaults(cfg.get("cls"))
+            try:
+                self._cls_masters = classify_area.load_masters(
+                    self._area_dir(name))
+            except RuntimeError as e:
+                self._cls_masters = []
+                Message.error(self, "Masters not loaded", str(e))
+        if ocr_area is not None:                      # OCR settings
+            self._ocr_cfg = ocr_area.area_defaults(cfg.get("ocr"))
         ins = inside_of(cfg)
         self.inside = ({"area": ins[0], "object": ins[1],
                         "anchor": list(ins[2]) if ins[2] else None}
@@ -14594,6 +15134,17 @@ class BuildParentScreen(BaseScreen):
                 "SCAN QR.")
             self.app.show_head(self.head, announce=False)
             return
+        if not children and _cr_barcode_scene(self.parent_store,
+                                              self.parent_name):
+            self.app.heads.add_parent(self.head, self.parent_name)
+            self.log(f"Barcode scene '{self.parent_name}' saved")
+            Message.info(
+                self, "Scene finished",
+                f"Barcode scene '{self.parent_name}' saved.\n\nIt has no "
+                "areas - it reads the barcode and finds the part name "
+                "for the next scenes.")
+            self.app.show_head(self.head, announce=False)
+            return
         if not children:
             Message.warn(self, "No areas",
                                 "No areas saved yet — save at least one "
@@ -14638,6 +15189,95 @@ class BuildParentScreen(BaseScreen):
         if self.master_scene:
             self._set_status("MASTER QR scene — only the QR lives here, no "
                              "areas.  Press Finish Scene to save it.")
+
+    # -- barcode & part rules (cycle_rules.py) --------------------------------
+    def _cr_section(self, lay):
+        if not CR_AVAILABLE:
+            return
+        sec = QGroupBox(" BARCODE & PART RULES (OPTIONAL) ")
+        sl = QVBoxLayout(sec)
+        self.cr_lbl = QLabel("")
+        self.cr_lbl.setWordWrap(True)
+        self.cr_lbl.setStyleSheet("color: #c8c8d0; font-size: 8pt;")
+        sl.addWidget(self.cr_lbl)
+        b1 = styled_btn(sec, "Barcode / part list", self._cr_open_barcode,
+                        color="#44444e")
+        b1.setToolTip("Where this scene gets its barcode (camera, handheld "
+                      "scanner, part serial) and which barcode is which part.")
+        b2 = styled_btn(sec, "Part rules", self._cr_open_rules,
+                        color="#44444e")
+        b2.setToolTip("For each part: how each area of this scene is judged. "
+                      "Every area is always checked; the scene is OK only "
+                      "when all areas are OK.")
+        sl.addWidget(btn_row([b1, b2]))
+        lay.addWidget(sec)
+        self._cr_refresh()
+
+    def _cr_dirs(self):
+        return (self.app.heads._head_dir(self.head),
+                self.parent_store._parent_dir(self.parent_name))
+
+    def _cr_refresh(self):
+        if CR_AVAILABLE and hasattr(self, "cr_lbl"):
+            try:
+                self.cr_lbl.setText(cycle_rules_ui.summary(*self._cr_dirs()))
+            except Exception as e:                   # noqa: BLE001
+                self.cr_lbl.setText(f"(could not read the rules: {e})")
+
+    def _cr_open_barcode(self):
+        hd, sd = self._cr_dirs()
+        os.makedirs(sd, exist_ok=True)
+        dlg = cycle_rules_ui.BarcodeDialog(self, sys.modules[__name__], hd,
+                                           sd, self.parent_name)
+        if dlg.exec():
+            self.log("Barcode / part list saved: "
+                     + cycle_rules_ui.summary(hd, sd))
+        self._cr_refresh()
+
+    def _cr_open_rules(self):
+        hd, sd = self._cr_dirs()
+        try:
+            areas = list(self.parent_store.list_children(self.parent_name))
+        except Exception:                            # noqa: BLE001
+            areas = []
+        if not areas:
+            Message.warn(self, "NO AREAS YET",
+                         "Save at least one area of this scene first.")
+            return
+        earlier = {}
+        for sc in self.app.heads.list_parents(self.head):
+            if sc == self.parent_name:
+                continue
+            try:
+                names = list(self.parent_store.list_children(sc))
+            except Exception:                        # noqa: BLE001
+                names = []
+            if cycle_rules.has_barcode(cycle_rules.load_rules(
+                    self.parent_store._parent_dir(sc))):
+                names.append("QR:barcode")
+            earlier[sc] = names
+        os.makedirs(sd, exist_ok=True)
+        dlg = cycle_rules_ui.RulesDialog(self, sys.modules[__name__], hd, sd,
+                                         self.parent_name, areas, earlier,
+                                         test_run=self._cr_test_run)
+        if dlg.exec():
+            self.log("Part rules saved: " + cycle_rules_ui.summary(hd, sd))
+        self._cr_refresh()
+
+    def _cr_test_run(self):
+        """Every saved area of this scene on the picture of NOW."""
+        frame = self._frame()
+        if frame is None:
+            return None, "No camera picture yet."
+        try:
+            loaded = self.parent_store.load_all_children(self.parent_name)
+            if not loaded:
+                return None, "This scene has no saved areas yet."
+            return run_areas(frame, loaded, self._model_pin, analyze_pins,
+                             key_prefix=f"{self.head}/{self.parent_name}",
+                             area_dir=self._area_dir), ""
+        except Exception as e:                       # noqa: BLE001
+            return None, f"Test failed: {e}"
 
     def _qr_refresh_list(self):
         self._qr_items = self.app.heads.qr_scanners_for_scene(

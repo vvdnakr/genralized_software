@@ -90,6 +90,20 @@ def run(image, area_dir, tier=None, show_prob=False):
 
 
 def detect(image, cfg, area_dir):
+    """In the own process when it is free (vision_worker.py), else here."""
+    if area_dir and is_trained(area_dir):
+        import vision_worker
+        try:
+            matches, out, last = vision_worker.colour_blob(area_dir, image,
+                                                           {})
+            _tls.last = (os.path.abspath(area_dir), last)
+            return matches, out, None
+        except vision_worker.Failed:
+            pass
+    return _detect(image, cfg, area_dir)
+
+
+def _detect(image, cfg, area_dir):
     res, jd, out, p = run(image, area_dir)
     mm = float(p.get("mm_per_px") or 0.0)
     order = []

@@ -3,6 +3,8 @@ import json
 import cv2
 import numpy as np
 from multi_cam_infrence import CameraWrapper, get_camera_info
+import template_search
+import vision_worker
 import time
 
 
@@ -57,7 +59,6 @@ def map_detected_to_master(master_points,
                 best_idx = i
 
         if best_idx != -1 and best_dist <= max_distance:
-            print(detected[best_idx].astype(int))
             mapped.append(detected[best_idx].astype(int).tolist())
             used[best_idx] = True
         else:
@@ -98,16 +99,18 @@ class ModelManager:
 
         centers = []
         if matches:
-            for m in matches:
-                x1, y1 = m["top_left"]
-                x2, y2 = m["bottom_right"]
-                centers.append({
-                    "score": m["score"],
-                    "scale": m["scale"],
-                    "top_left": [x1, y1],
-                    "bottom_right": [x2, y2],
-                    "center": [(x1 + x2) // 2, (y1 + y2) // 2]
-                })
+            try:
+                for m in matches:
+                    x1, y1 = m["top_left"]
+                    x2, y2 = m["bottom_right"]
+                    centers.append({
+                        "score": m["score"],
+                        "scale": m["scale"],
+                        "top_left": [x1, y1],
+                        "bottom_right": [x2, y2],
+                        "center": [(x1 + x2) // 2, (y1 + y2) // 2]
+                    })
+            except:pass
 
         config = {
             "reg": list(reg),
@@ -230,8 +233,6 @@ def check_pin(matches=None,config=None,name=None):
         master=config["config"]["matches"]
         w,h=config["reg"][2],config["reg"][3]
         mask=np.zeros((int(h*1),int(w*1),3),dtype=np.uint8)
-        print("Master:",len(master))
-        print("Current:",len(matches))
         # plt.figure(figsize=(8, 4))
         for i in range(len(master)):
             master_coordinate.append(master[i]["center"])
@@ -241,7 +242,6 @@ def check_pin(matches=None,config=None,name=None):
                 x2, y2 = m["bottom_right"]
                 x,y = [(x1 + x2) // 2, (y1 + y2) // 2]
                 current_coordinate.append([x,y])
-        print("current_coordinate:",current_coordinate)
         current_coordinate=map_detected_to_master(master_coordinate,current_coordinate,max_distance=20)
         
         
@@ -255,7 +255,6 @@ def check_pin(matches=None,config=None,name=None):
             
             # print(x,y)
             x_,y_=master[i]["center"]
-            print("master center:",master[i]["center"],"current center:",[x,y])
             cv2.circle(mask,(x_+50,y_),5,(0,255,0),-1)
             cv2.circle(mask,(x+50,y),2,(100,100,255),-1)
             cv2.circle(mask,(x_+50,y_),15,color,2)
@@ -296,60 +295,13 @@ def detect_multi_scale_templates(image,
 
     scales = np.linspace(scale_range[0], scale_range[1], scale_steps)
 
-    candidates = []
-    
-    for tmpl_gray in templates_gray:
-
-        t_h, t_w = tmpl_gray.shape
-
-        for scale in scales:
-
-            new_w = int(t_w * scale)
-            new_h = int(t_h * scale)
-
-            if new_w < 5 or new_h < 5:
-                continue
-
-            if new_w > img_gray.shape[1] or new_h > img_gray.shape[0]:
-                continue
-
-            resized_template = cv2.resize(
-                tmpl_gray,
-                (new_w, new_h),
-                interpolation=cv2.INTER_AREA if scale < 1 else cv2.INTER_CUBIC
-            )
-
-            result = cv2.matchTemplate(
-                img_gray,
-                resized_template,
-                match_method
-            )
-
-            result_copy = result.copy()
-
-            while True:
-
-                _, max_val, _, max_loc = cv2.minMaxLoc(result_copy)
-
-                if max_val < threshold:
-                    break
-
-                x, y = max_loc
-
-                candidates.append({
-                    "score": float(max_val),
-                    "scale": float(scale),
-                    "top_left": (x, y),
-                    "bottom_right": (x + new_w, y + new_h)
-                })
-
-                # Suppress neighborhood (same scale)
-                x1 = max(0, x - new_w // 2)
-                y1 = max(0, y - new_h // 2)
-                x2 = min(result.shape[1], x + new_w // 2)
-                y2 = min(result.shape[0], y + new_h // 2)
-
-                result_copy[y1:y2, x1:x2] = -1
+    try:                         # in the own process when it is free
+        candidates = vision_worker.template(
+            img_gray, templates_gray, [float(s) for s in scales],
+            float(threshold))
+    except vision_worker.Failed:
+        candidates = template_search.search(img_gray, templates_gray, scales,
+                                            threshold)
 
     # use the first template's height for row grouping tolerance 9315481653
     t_h = templates_gray[0].shape[0]
@@ -420,8 +372,6 @@ def detect_multi_scale_templates(image,
                 (0, 0, 255),
                 2
             )
-        if t is not None:
-            print("Time taken:", time.time()-t)
 
         # cv2.imshow(f"Matches{'' if name is None else f' ({name})'}", output)
 

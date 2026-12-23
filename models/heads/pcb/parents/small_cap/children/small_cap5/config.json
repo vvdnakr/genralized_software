@@ -1,0 +1,136 @@
+{
+  "reg": [
+    712,
+    547,
+    251,
+    233
+  ],
+  "temp_reg": [
+    [
+      86,
+      67,
+      27,
+      22
+    ],
+    [
+      158,
+      109,
+      18,
+      22
+    ],
+    [
+      118,
+      171,
+      41,
+      35
+    ]
+  ],
+  "threshold": 0.8,
+  "scale_range": [
+    0.8,
+    1.5
+  ],
+  "scale_steps": 20,
+  "max_matches": 5,
+  "matches": [
+    {
+      "score": 1.0,
+      "scale": 1.0,
+      "top_left": [
+        52,
+        32
+      ],
+      "bottom_right": [
+        79,
+        54
+      ],
+      "center": [
+        65,
+        43
+      ]
+    },
+    {
+      "score": 1.0,
+      "scale": 1.0,
+      "top_left": [
+        32,
+        51
+      ],
+      "bottom_right": [
+        59,
+        73
+      ],
+      "center": [
+        45,
+        62
+      ]
+    },
+    {
+      "score": 0.6124439861760057,
+      "scale": 1.0,
+      "top_left": [
+        125,
+        74
+      ],
+      "bottom_right": [
+        143,
+        96
+      ],
+      "center": [
+        134,
+        85
+      ]
+    },
+    {
+      "score": 1.0,
+      "scale": 1.0,
+      "top_left": [
+        88,
+        112
+      ],
+      "bottom_right": [
+        115,
+        134
+      ],
+      "center": [
+        101,
+        123
+      ]
+    },
+    {
+      "score": 1.0,
+      "scale": 1.0,
+      "top_left": [
+        156,
+        126
+      ],
+      "bottom_right": [
+        183,
+        148
+      ],
+      "center": [
+        169,
+        137
+      ]
+    }
+  ],
+  "method": "aip",
+  "ai_mode": "auto",
+  "ai_score": 0.5,
+  "ai_max_angle": 180.0,
+  "ai_speed": "balanced",
+  "ai_params": {},
+  "aip_score": 0.4,
+  "aip_expect": 0,
+  "aip_max_templates": 4,
+  "aip_augment": 16,
+  "aip_variation": 1.0,
+  "aip_seed": 0,
+  "aip_harvest": true,
+  "ocr": null,
+  "pin_limit": 300.0,
+  "obj_scores": null,
+  "pt_rule": null,
+  "position_check": "fixed",
+  "relation_limit": 8.0
+}

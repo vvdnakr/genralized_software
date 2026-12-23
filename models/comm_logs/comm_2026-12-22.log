@@ -1,0 +1,54 @@
+2026-12-22 10:22:24 | EVT | data buffer: 3 file(s) older than 2 day(s) deleted
+2026-12-22 10:22:25 | EVT | communication ENABLED (Siemens S7)
+2026-12-22 10:22:30 | EVT | UI LOCKED (operator mode)
+2026-12-22 10:22:30 | ERR | cannot connect to the PLC 192.168.0.1 (TCP connection failed: timed out) - retrying every 3s
+2026-12-22 10:22:30 | EVT | keyboard and mouse locked to the program window
+2026-12-22 10:22:34 | EVT | keyboard and mouse free again
+2026-12-22 10:22:34 | EVT | MASTER mode opened
+2026-12-22 10:25:05 | EVT | communication DISABLED
+2026-12-22 10:25:11 | EVT | communication ENABLED (Siemens S7)
+2026-12-22 10:25:16 | ERR | cannot connect to the PLC 192.168.0.1 (TCP connection failed: timed out) - retrying every 3s
+2026-12-22 10:25:38 | EVT | UI LOCKED (operator mode)
+2026-12-22 10:25:39 | EVT | keyboard and mouse locked to the program window
+2026-12-22 10:25:42 | EVT | keyboard and mouse free again
+2026-12-22 10:25:42 | EVT | MASTER mode opened
+2026-12-22 10:25:49 | EVT | model 'test' selected in UI (no Select-signal configured)
+2026-12-22 10:25:54 | EVT | model 'test' selected in UI (no Select-signal configured)
+2026-12-22 11:09:33 | ERR | Ethernet NOT connected
+2026-12-22 11:09:37 | EVT | Ethernet connection restored
+2026-12-22 11:24:27 | ERR | Ethernet NOT connected
+2026-12-22 11:24:27 | ERR | Camera NOT connected: No picture from the camera.
+Please check the camera cable and power.
+2026-12-22 11:28:43 | EVT | Ethernet connection restored
+2026-12-22 14:41:32 | ERR | Ethernet NOT connected
+2026-12-22 14:41:37 | EVT | Ethernet connection restored
+2026-12-22 15:02:55 | ERR | Ethernet NOT connected
+2026-12-22 15:03:02 | EVT | Ethernet connection restored
+2026-12-22 15:04:52 | EVT | Camera connection restored
+2026-12-22 15:08:46 | ERR | Camera NOT connected: No picture from the camera.
+Please check the camera cable and power.
+2026-12-22 15:08:54 | EVT | Camera connection restored
+2026-12-22 15:09:02 | EVT | communication DISABLED
+2026-12-22 15:09:12 | EVT | communication ENABLED (Siemens S7)
+2026-12-22 15:09:16 | EVT | UI LOCKED (operator mode)
+2026-12-22 15:09:16 | EVT | keyboard and mouse locked to the program window
+2026-12-22 15:09:17 | ERR | cannot connect to the PLC 192.168.0.1 (TCP connection failed: timed out) - retrying every 3s
+2026-12-22 15:09:21 | EVT | keyboard and mouse free again
+2026-12-22 15:09:21 | EVT | MASTER mode opened
+2026-12-22 15:09:28 | EVT | model 'test' selected in UI (no Select-signal configured)
+2026-12-22 15:09:36 | EVT | cycle complete on model 'test': NG
+2026-12-22 15:10:12 | EVT | cycle complete on model 'test': NG
+2026-12-22 15:10:22 | EVT | cycle complete on model 'test': NG
+2026-12-22 15:10:30 | EVT | cycle complete on model 'test': NG
+2026-12-22 15:11:00 | EVT | NG recovery settings of 'test' changed (MASTER): recheck on, popup on, timeout 60 s
+2026-12-22 15:11:08 | EVT | NG recovery popup opened on model 'test' (2 NG area(s))
+2026-12-22 15:11:45 | EVT | [NG recovery] Pixel Limit Changed - operator 7879 - test/top/trans (AI Image Processing) - before NG - training not needed - after area OK, part NG - Success - allowed distance from the place: 20.0 -> 71 px; master part still OK (1/1 pins on the master)
+2026-12-22 15:12:08 | EVT | [NG recovery] Pixel Limit Changed - operator 8790 - test/top/screw (Template matching) - before NG - training not needed - after area OK, part OK - Success - allowed distance from the place: 20.0 -> 42 px; master part still OK (1/1 pins on the master)
+2026-12-22 15:12:08 | EVT | NG recovery finished on 'test' (part OK after the change), 2 change(s), reported OK
+2026-12-22 15:12:08 | EVT | [NG recovery] Recovery finished - operator 8790 - test - before NG - after part OK - Success - part OK after the change
+2026-12-22 15:12:09 | EVT | cycle complete on model 'test': OK
+2026-12-22 15:12:17 | EVT | cycle complete on model 'test': OK
+2026-12-22 15:13:30 | EVT | model 'test' selected in UI (no Select-signal configured)
+2026-12-22 15:31:52 | ERR | Camera NOT connected: No picture from the camera.
+Please check the camera cable and power.
+2026-12-22 16:02:09 | EVT | communication DISABLED

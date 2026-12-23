@@ -48,6 +48,23 @@ _cache = {}
 _lock = threading.Lock()
 
 
+class _OwnProcess:
+    """A runner that lives in vision_worker.py.  A network has hundreds of
+    steps; inside the program each one waits for the camera / screen."""
+
+    def __init__(self, area_dir):
+        import vision_worker
+        self._w, self._dir = vision_worker, area_dir
+        self.info, self.note = vision_worker.part_train_load(area_dir)
+
+    def predict(self, img, conf):
+        try:
+            return self._w.part_train(self._dir, img, conf)
+        except self._w.Failed:       # it stopped: load again, once
+            self._w.part_train_load(self._dir)
+            return self._w.part_train(self._dir, img, conf)
+
+
 def get_runner(area_dir):
     """Loaded runner of the area (cached until the model files change).
     Uses the faster version chosen in step 8 when there is one; if it
@@ -72,6 +89,16 @@ def get_runner(area_dir):
         if hit and hit[0] == sig:
             return hit[1]
         r, note = None, ""
+        try:
+            import vision_worker
+            if vision_worker.enabled():
+                r = _OwnProcess(area_dir)
+                _cache[key] = (sig, r)
+                return r
+        except Exception as e:                          # noqa: BLE001
+            if isinstance(e, RuntimeError):
+                raise                # plain reason (model file, library)
+            r = None                 # inside the program, as before
         if rt and rt.get("variant", "pt") != "pt":
             try:
                 r = make_runner(info, mdir, rt)
@@ -159,7 +186,14 @@ def detect(image, cfg, area_dir):
     if image.ndim == 2:
         image = cv2.cvtColor(image, cv2.COLOR_GRAY2BGR)
     with _lock:
-        found = run.predict(image, max(0.01, floor))
+        try:
+            found = run.predict(image, max(0.01, floor))
+        except Exception as e:                          # noqa: BLE001
+            if not isinstance(run, _OwnProcess):
+                raise
+            _cache.pop(os.path.abspath(area_dir), None)   # load it afresh
+            raise RuntimeError(f"Part Train: {e or 'its process stopped'}"
+                               ) from e
     found.sort(key=lambda f: f[1], reverse=True)
     found = found[:max(1, 3 * int(cfg.get("max_matches", 20)))]
     names = list(run.info.get("classes") or [])

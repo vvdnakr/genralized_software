@@ -1,0 +1,38 @@
+{
+  "cycle": {
+    "ok": 12,
+    "ng": 12
+  },
+  "scenes": {
+    "jk": {
+      "ok": 12,
+      "ng": 12
+    },
+    "fan": {
+      "ok": 4,
+      "ng": 5
+    }
+  },
+  "areas": {
+    "jk/box_pos": {
+      "ok": 15,
+      "ng": 9
+    },
+    "jk/bbbox": {
+      "ok": 16,
+      "ng": 8
+    },
+    "fan/fann": {
+      "ok": 5,
+      "ng": 4
+    },
+    "fan/text": {
+      "ok": 4,
+      "ng": 5
+    }
+  },
+  "recheck": {
+    "still_ng": 17,
+    "saved": 1
+  }
+}

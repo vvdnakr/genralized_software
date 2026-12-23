@@ -1,0 +1,37 @@
+{
+  "cycle": {
+    "ok": 1,
+    "ng": 1
+  },
+  "scenes": {
+    "df": {
+      "ok": 1,
+      "ng": 1
+    },
+    "oce": {
+      "ok": 1,
+      "ng": 2
+    }
+  },
+  "areas": {
+    "df/fann": {
+      "ok": 1,
+      "ng": 1
+    },
+    "df/text": {
+      "ok": 1,
+      "ng": 1
+    },
+    "oce/textt": {
+      "ok": 1,
+      "ng": 2
+    },
+    "oce/cromp": {
+      "ok": 3,
+      "ng": 0
+    }
+  },
+  "recheck": {
+    "still_ng": 3
+  }
+}

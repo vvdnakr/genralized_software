@@ -40,19 +40,28 @@ Scene file  <scene>/scene.json :  {"image_scale": 1.0}
 import json
 import math
 import os
+import sys
 import threading
 import time
 
 import cv2
 import numpy as np
 
+import vision_worker
 from two_point import detect_multi_scale_templates, check_pin
+
+# A detection is many short calculations.  After each one it has to get its
+# turn back from the camera / screen threads: up to 5 ms every time (Python's
+# default), which made 40 ms detections take 600 ms.  Now up to 0.5 ms.
+sys.setswitchinterval(0.0005)
+vision_worker.start()            # in the background
 
 METHOD_NORMAL = "normal"
 METHOD_AI = "ai"
 METHOD_AIP = "aip"            # AI image processing (ai_processing.py)
 METHOD_CB = "color_blob"      # Colour blob (color_blob/, colour + area)
 METHOD_PT = "part_train"      # Part Train (part_train/, deep learning)
+METHOD_CLS = "classify"       # Classification (classify_area.py)
 SCALES = [0.1, 0.2, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0]
 AI_SPEEDS = ["accurate", "balanced", "fast"]
 
@@ -267,39 +276,22 @@ def load_calib(area_dir):
     return out
 
 
+def _ai_sig(templates, speed, over, shots):
+    return (_tmpl_sig(templates), speed,
+            json.dumps(over, sort_keys=True, default=str),
+            tuple((im.shape, int(im[::8, ::8].sum()), tuple(r))
+                  for im, r in shots))
+
+
 def _ai_detectors(key, templates, speed, over, shots):
     """Build (or reuse) the detectors of one area.  Returns (detectors,
     calibration text).  With 2+ calibration shots ONE calibrated detector is
     built; otherwise one detector per 3 templates."""
-    sig = (_tmpl_sig(templates), speed,
-           json.dumps(over, sort_keys=True, default=str),
-           tuple((im.shape, int(im[::8, ::8].sum()), tuple(r))
-                 for im, r in shots))
+    sig = _ai_sig(templates, speed, over, shots)
     hit = _ai_cache.get(key)
-    if hit and hit[0] == sig:
+    if hit and hit[0] == sig and hit[1]:
         return hit[1], hit[2]
-    dets, note = [], ""
-    if len(shots) >= 2:
-        d = FewShotDetector(_AiConfig.preset(speed, **over))
-        d.calibrate([im for im, _ in shots], [r for _, r in shots],
-                    verbose=False)
-        # calibration learns its own accept limits; the user's score and
-        # count still apply
-        d.cfg.max_instances = over["max_instances"]
-        try:
-            note = d.calibration_summary()
-        except Exception:               # template mode has its own report
-            r = getattr(d, "calibration", None) or {}
-            note = "calibrated from %d images" % len(shots) + "".join(
-                f"\n  {k}: {v}" for k, v in r.items()
-                if isinstance(v, (int, float, str, tuple, list)))
-        dets.append(d)
-    else:
-        for i in range(0, len(templates), 3):
-            d = FewShotDetector(_AiConfig.preset(speed, **over))
-            for t in templates[i:i + 3]:
-                d.add_reference(t)
-            dets.append(d)
+    dets, note = vision_worker.build_ai(templates, speed, over, shots)
     if len(_ai_cache) > 200:
         _ai_cache.clear()
     _ai_cache[key] = (sig, dets, note)
@@ -340,15 +332,22 @@ def detect_ai(image, templates, cfg, key=None, config=None, name=None,
     max_matches = over["max_instances"]
     max_angle = float(cfg.get("ai_max_angle", 180))
     lo, hi = [float(v) for v in cfg.get("scale_range", (0.5, 2.0))]
+    key, shots = key or id(templates), list(shots or [])
     with _ai_lock:
-        try:
-            dets, _ = _ai_detectors(key or id(templates), templates, speed,
-                                    over, list(shots or []))
-        except (ValueError, TypeError) as e:
-            raise RuntimeError(f"AI settings are not valid: {e}")
-        found = []
-        for d in dets:
-            found += d.detect(image)
+        try:                         # in the own process when it is free
+            sig = _ai_sig(templates, speed, over, shots)
+            found, note = vision_worker.ai(
+                str(key), sig, (templates, speed, over, shots), image)
+            if (_ai_cache.get(key) or [None])[0] != sig:
+                _ai_cache[key] = (sig, None, note)
+        except vision_worker.Failed:
+            try:
+                dets, _ = _ai_detectors(key, templates, speed, over, shots)
+            except (ValueError, TypeError) as e:
+                raise RuntimeError(f"AI settings are not valid: {e}")
+            found = []
+            for d in dets:
+                found += d.detect(image)
     matches = []
     for d in found:
         ang = ((float(d.angle) + 180.0) % 360.0) - 180.0
@@ -665,7 +664,10 @@ def detect_aip(image, templates, cfg, key=None, config=None, name=None,
                       area_dir=area_dir)
     with _aip_lock:
         try:
-            found = m.detect(image)
+            try:                     # in the own process when it is free
+                found = vision_worker.aip(str(key or "aip"), m, image)
+            except vision_worker.Failed:
+                found = m.detect(image)
         except Exception as e:
             raise RuntimeError(f"AI image processing failed: "
                                f"{type(e).__name__}: {e}")
@@ -778,6 +780,12 @@ def pt_judge(ok, summ, matches, cfg, area_dir=None):
 def detect_area(image, templates, cfg, config=None, name=None, key=None,
                 shots=None, masters=None, area_dir=None):
     """Run the method chosen for this area.  cfg = the area's settings."""
+    if str(cfg.get("method", METHOD_NORMAL)) == METHOD_CLS:
+        try:
+            import classify_area
+        except ImportError as e:
+            raise RuntimeError(f"classification not installed: {e}") from e
+        return classify_area.detect(image, cfg, masters, area_dir)
     if str(cfg.get("method", METHOD_NORMAL)) == METHOD_CB:
         return detect_cb(image, cfg, area_dir)
     if str(cfg.get("method", METHOD_NORMAL)) == METHOD_PT:
@@ -1242,6 +1250,10 @@ def run_areas(frame, children_data, dist_thr, analyze_pins, only=None,
             if area_dir is not None and meth == METHOD_AIP:
                 adir = area_dir(n)
                 masters = _masters_for(adir)
+            if meth == METHOD_CLS:        # its masters: <area>/cls
+                adir = area_dir(n) if area_dir is not None else None
+                cfg = dict(cfg, _cut=(None if (x0, y0, x1, y1) == (
+                    x, y, x + w, y + h) else (x0 - x, y0 - y, w, h)))
             if area_dir is not None and meth == METHOD_CB:
                 adir = area_dir(n)
             if area_dir is not None and meth == METHOD_PT:
@@ -1266,7 +1278,8 @@ def run_areas(frame, children_data, dist_thr, analyze_pins, only=None,
         ok, pins, summ = analyze_pins(cfg.get("matches", []), matches,
                                       area_thr)
         mode = str(cfg.get("position_check", POS_FIXED))
-        if mode in (POS_RELATION, POS_BOTH) and cfg.get("matches"):
+        if mode in (POS_RELATION, POS_BOTH) and cfg.get("matches") and \
+                meth != METHOD_CLS:
             try:
                 rel_thr = float(cfg.get("relation_limit") or area_thr)
             except (TypeError, ValueError):
@@ -1283,6 +1296,11 @@ def run_areas(frame, children_data, dist_thr, analyze_pins, only=None,
                 summ["in_range"] = sum(1 for p in pins if p["in_range"])
                 summ["rel"] = rsumm
                 ok = ok and rok
+        if meth == METHOD_CLS:         # the look decides, not the place
+            import classify_area
+            ok, pins, summ = classify_area.judge(matches)
+            res["cls"] = matches.cls
+            res["reason"] = "; ".join(matches.cls["why"])
         if cfg.get("method") == METHOD_CB:    # blob rules decide too
             ok, summ = cb_judge(ok, summ, adir)
         if cfg.get("method") == METHOD_PT and cfg.get("pt_rule"):
@@ -1311,6 +1329,9 @@ def warm_area(cd, key, area_dir):
             return True
         except Exception:
             return False
+    if meth == METHOD_CLS:
+        import classify_area
+        return classify_area.warm(cfg, area_dir)
     if meth != METHOD_AI or not ai_available()[0]:
         return False
     speed = str(cfg.get("ai_speed", "balanced"))

@@ -1,0 +1,104 @@
+2026-12-23 10:35:58 | EVT | communication ENABLED (Siemens S7)
+2026-12-23 10:36:01 | EVT | UI LOCKED (operator mode)
+2026-12-23 10:36:02 | EVT | keyboard and mouse locked to the program window
+2026-12-23 10:36:03 | ERR | cannot connect to the PLC 192.168.0.1 (TCP connection failed: timed out) - retrying every 3s
+2026-12-23 10:36:12 | EVT | keyboard and mouse free again
+2026-12-23 10:36:12 | EVT | MASTER mode opened
+2026-12-23 10:37:02 | EVT | model 'ada' selected in UI (no Select-signal configured)
+2026-12-23 10:39:32 | EVT | communication DISABLED
+2026-12-23 10:40:03 | EVT | communication ENABLED (Siemens S7)
+2026-12-23 10:40:04 | EVT | UI LOCKED (operator mode)
+2026-12-23 10:40:05 | EVT | keyboard and mouse locked to the program window
+2026-12-23 10:40:08 | EVT | keyboard and mouse free again
+2026-12-23 10:40:08 | EVT | MASTER mode opened
+2026-12-23 10:40:08 | ERR | cannot connect to the PLC 192.168.0.1 (TCP connection failed: timed out) - retrying every 3s
+2026-12-23 10:40:15 | EVT | model 'ada' selected in UI (no Select-signal configured)
+2026-12-23 10:58:33 | EVT | cycle complete on model 'ada': OK
+2026-12-23 10:58:33 | EVT | light changed in scene 'jk': The picture is 60% sharper than when the model was made (limit 40%).
+2026-12-23 10:58:58 | EVT | cycle complete on model 'ada': NG
+2026-12-23 10:58:58 | EVT | light changed in scene 'jk': The picture is 49% sharper than when the model was made (limit 40%).
+2026-12-23 10:59:16 | EVT | cycle complete on model 'ada': NG
+2026-12-23 10:59:16 | EVT | light changed in scene 'jk': The picture is 65% sharper than when the model was made (limit 40%).
+2026-12-23 10:59:36 | EVT | cycle complete on model 'ada': NG
+2026-12-23 10:59:36 | EVT | light changed in scene 'jk': The picture is 55% sharper than when the model was made (limit 40%).
+2026-12-23 10:59:54 | EVT | cycle complete on model 'ada': OK
+2026-12-23 10:59:54 | EVT | light changed in scene 'jk': The picture is 43% sharper than when the model was made (limit 40%).
+2026-12-23 11:00:08 | EVT | cycle complete on model 'ada': OK
+2026-12-23 11:00:29 | EVT | cycle complete on model 'ada': OK
+2026-12-23 11:00:29 | EVT | light changed in scene 'jk': The picture is 42% sharper than when the model was made (limit 40%).
+2026-12-23 11:08:03 | EVT | communication DISABLED
+2026-12-23 11:46:58 | EVT | communication ENABLED (Siemens S7)
+2026-12-23 11:47:00 | EVT | UI LOCKED (operator mode)
+2026-12-23 11:47:01 | EVT | keyboard and mouse locked to the program window
+2026-12-23 11:47:03 | ERR | cannot connect to the PLC 192.168.0.1 (TCP connection failed: timed out) - retrying every 3s
+2026-12-23 11:47:05 | EVT | keyboard and mouse free again
+2026-12-23 11:47:05 | EVT | MASTER mode opened
+2026-12-23 11:47:09 | EVT | model 'ada' selected in UI (no Select-signal configured)
+2026-12-23 11:49:22 | EVT | cycle complete on model 'ada': NG
+2026-12-23 11:49:22 | EVT | light changed in scene 'jk': The picture is 24% brighter than when the model was made (limit 20%).
+2026-12-23 11:49:39 | EVT | cycle complete on model 'ada': NG
+2026-12-23 11:49:39 | EVT | light changed in scene 'jk': The picture is 20% brighter than when the model was made (limit 20%). The picture is 67% sharper than when the model was made (limit 40%).
+2026-12-23 11:49:51 | EVT | cycle complete on model 'ada': NG
+2026-12-23 11:49:51 | EVT | light changed in scene 'jk': The picture is 72% sharper than when the model was made (limit 40%).
+2026-12-23 11:59:33 | EVT | communication DISABLED
+2026-12-23 11:59:46 | EVT | communication ENABLED (Siemens S7)
+2026-12-23 11:59:51 | ERR | cannot connect to the PLC 192.168.0.1 (TCP connection failed: timed out) - retrying every 3s
+2026-12-23 11:59:52 | EVT | UI LOCKED (operator mode)
+2026-12-23 11:59:53 | EVT | keyboard and mouse locked to the program window
+2026-12-23 11:59:56 | EVT | keyboard and mouse free again
+2026-12-23 11:59:56 | EVT | MASTER mode opened
+2026-12-23 12:00:01 | EVT | model 'ada' selected in UI (no Select-signal configured)
+2026-12-23 12:00:11 | EVT | cycle complete on model 'ada': NG
+2026-12-23 12:00:11 | EVT | light changed in scene 'jk': The picture is 86% sharper than when the model was made (limit 40%).
+2026-12-23 12:00:16 | EVT | cycle complete on model 'ada': NG
+2026-12-23 12:00:16 | EVT | light changed in scene 'jk': The picture is 81% sharper than when the model was made (limit 40%).
+2026-12-23 12:03:36 | EVT | communication DISABLED
+2026-12-23 12:04:02 | EVT | communication ENABLED (Siemens S7)
+2026-12-23 12:04:07 | ERR | cannot connect to the PLC 192.168.0.1 (TCP connection failed: timed out) - retrying every 3s
+2026-12-23 12:04:11 | EVT | UI LOCKED (operator mode)
+2026-12-23 12:04:11 | EVT | keyboard and mouse locked to the program window
+2026-12-23 12:04:14 | EVT | keyboard and mouse free again
+2026-12-23 12:04:14 | EVT | MASTER mode opened
+2026-12-23 12:04:18 | EVT | model 'ada' selected in UI (no Select-signal configured)
+2026-12-23 12:09:27 | EVT | cycle complete on model 'ada': OK
+2026-12-23 12:09:30 | EVT | cycle complete on model 'ada': OK
+2026-12-23 12:09:30 | EVT | light changed in scene 'jk': The picture is 41% sharper than when the model was made (limit 40%).
+2026-12-23 12:09:32 | EVT | cycle complete on model 'ada': OK
+2026-12-23 12:09:35 | EVT | cycle complete on model 'ada': OK
+2026-12-23 12:09:35 | EVT | light changed in scene 'jk': The picture is 41% sharper than when the model was made (limit 40%).
+2026-12-23 12:09:48 | EVT | cycle complete on model 'ada': OK
+2026-12-23 12:09:58 | EVT | cycle complete on model 'ada': NG
+2026-12-23 12:09:58 | EVT | light changed in scene 'jk': The picture is 43% sharper than when the model was made (limit 40%).
+2026-12-23 12:10:04 | EVT | cycle complete on model 'ada': OK
+2026-12-23 12:10:04 | EVT | light changed in scene 'jk': The picture is 52% sharper than when the model was made (limit 40%).
+2026-12-23 12:10:06 | EVT | cycle complete on model 'ada': OK
+2026-12-23 12:10:06 | EVT | light changed in scene 'jk': The picture is 56% sharper than when the model was made (limit 40%).
+2026-12-23 12:10:08 | EVT | cycle complete on model 'ada': OK
+2026-12-23 12:10:08 | EVT | light changed in scene 'jk': The picture is 46% sharper than when the model was made (limit 40%).
+2026-12-23 12:13:08 | EVT | cycle complete on model 'ada': NG
+2026-12-23 12:13:08 | EVT | light changed in scene 'jk': The picture is 26% brighter than when the model was made (limit 20%).
+2026-12-23 12:24:42 | ERR | Ethernet NOT connected
+2026-12-23 12:24:44 | EVT | Ethernet connection restored
+2026-12-23 12:30:12 | ERR | Ethernet NOT connected
+2026-12-23 12:42:17 | EVT | Ethernet connection restored
+2026-12-23 12:46:08 | ERR | Ethernet NOT connected
+2026-12-23 12:52:16 | EVT | Ethernet connection restored
+2026-12-23 12:55:30 | EVT | communication DISABLED
+2026-12-23 12:58:53 | EVT | communication ENABLED (Siemens S7)
+2026-12-23 12:58:58 | ERR | cannot connect to the PLC 192.168.0.1 (TCP connection failed: timed out) - retrying every 3s
+2026-12-23 12:59:01 | EVT | UI LOCKED (operator mode)
+2026-12-23 12:59:02 | EVT | keyboard and mouse locked to the program window
+2026-12-23 12:59:09 | EVT | keyboard and mouse free again
+2026-12-23 12:59:09 | EVT | MASTER mode opened
+2026-12-23 12:59:13 | EVT | model 'ada' selected in UI (no Select-signal configured)
+2026-12-23 12:59:18 | EVT | cycle complete on model 'ada': NG
+2026-12-23 12:59:22 | EVT | cycle complete on model 'ada': NG
+2026-12-23 13:22:50 | EVT | model 'yui' selected in UI (no Select-signal configured)
+2026-12-23 13:24:42 | ERR | Ethernet NOT connected
+2026-12-23 13:30:42 | EVT | Ethernet connection restored
+2026-12-23 13:31:55 | EVT | cycle complete on model 'yui': NG
+2026-12-23 13:32:05 | EVT | cycle complete on model 'yui': OK
+2026-12-23 14:27:38 | ERR | Ethernet NOT connected
+2026-12-23 14:27:44 | EVT | Ethernet connection restored
+2026-12-23 14:29:10 | EVT | model 'ada' selected in UI (no Select-signal configured)
+2026-12-23 14:29:47 | EVT | light changed in scene 'fan': The picture is 43% less sharp than when the model was made (limit 40%).

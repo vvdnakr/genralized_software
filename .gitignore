@@ -1,0 +1,5 @@
+
+# Large pretrained model weights
+classify_weights/dinov2_s14.pth
+classify_weights/resnet101.pth
+classify_weights/resnet50.pth

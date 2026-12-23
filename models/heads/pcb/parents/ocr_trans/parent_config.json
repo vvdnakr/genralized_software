@@ -1,0 +1,6 @@
+{
+  "children": [
+    "textarea",
+    "text_ocr"
+  ]
+}
