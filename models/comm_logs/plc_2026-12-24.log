@@ -1,0 +1,90 @@
+2026-12-24 09:32:57.731 | EVT | PLC communication ON  (127.0.0.1:1102, DB1)
+2026-12-24 09:32:57.849 | ERR | no connection to 127.0.0.1:1102 (TCP connection failed: [Errno 111] Connection refused) - trying every 3 s
+2026-12-24 09:34:02.957 | EVT | PLC communication OFF
+2026-12-24 10:09:31.879 | EVT | PLC communication ON  (127.0.0.1:1102, DB1)
+2026-12-24 10:09:31.953 | ERR | no connection to 127.0.0.1:1102 (TCP connection failed: [Errno 111] Connection refused) - trying every 3 s
+2026-12-24 10:09:55.997 | EVT | connected to the PLC 127.0.0.1:1102
+2026-12-24 10:09:56.036 | EVT | 1 model(s), watching 2 trigger value(s)
+2026-12-24 10:09:56.042 | IN  | model word = 3  -> model 'ada'
+2026-12-24 10:10:04.265 | IN  | DB1.DBW4 = 3
+2026-12-24 10:10:04.281 | OUT | DB1.DBW6 = 0   scene jk  old result off
+2026-12-24 10:10:04.281 | OUT | DB1.DBW10 = 0   area jk/box_pos  old result off
+2026-12-24 10:10:06.229 | OUT | DB1.DBW10 = 2   area jk/box_pos  NG
+2026-12-24 10:10:06.231 | OUT | DB1.DBW6 = 9   scene jk  NG
+2026-12-24 10:10:29.857 | IN  | DB1.DBW2 = 4
+2026-12-24 10:10:29.859 | IN  | model word = 4  -> no model has this number
+2026-12-24 10:10:29.914 | OUT | DB1.DBW12 = 0   area fan/fann  old result off
+2026-12-24 10:10:33.889 | OUT | DB1.DBW12 = 2   area fan/fann  NG
+2026-12-24 10:10:48.437 | IN  | model word = 3  -> model 'ada'
+2026-12-24 10:10:58.893 | IN  | DB1.DBW4 = 3
+2026-12-24 10:10:58.939 | OUT | DB1.DBW6 = 0   scene jk  old result off
+2026-12-24 10:10:58.940 | OUT | DB1.DBW10 = 0   area jk/box_pos  old result off
+2026-12-24 10:10:59.635 | OUT | DB1.DBW10 = 2   area jk/box_pos  NG
+2026-12-24 10:10:59.637 | OUT | DB1.DBW6 = 9   scene jk  NG
+2026-12-24 10:10:59.923 | IN  | DB1.DBW4 = 3
+2026-12-24 10:10:59.964 | OUT | DB1.DBW6 = 0   scene jk  old result off
+2026-12-24 10:10:59.965 | OUT | DB1.DBW10 = 0   area jk/box_pos  old result off
+2026-12-24 10:11:00.803 | OUT | DB1.DBW10 = 2   area jk/box_pos  NG
+2026-12-24 10:11:00.804 | OUT | DB1.DBW6 = 9   scene jk  NG
+2026-12-24 10:11:04.489 | IN  | DB1.DBW4 = 3
+2026-12-24 10:11:04.531 | OUT | DB1.DBW6 = 0   scene jk  old result off
+2026-12-24 10:11:04.566 | OUT | DB1.DBW10 = 0   area jk/box_pos  old result off
+2026-12-24 10:11:05.270 | OUT | DB1.DBW10 = 2   area jk/box_pos  NG
+2026-12-24 10:11:05.273 | OUT | DB1.DBW6 = 9   scene jk  NG
+2026-12-24 10:11:08.841 | IN  | model word = 0  -> no model has this number
+2026-12-24 10:11:08.879 | IN  | DB1.DBW2 = 4
+2026-12-24 10:11:08.880 | IN  | model word = 4  -> no model has this number
+2026-12-24 10:11:08.888 | OUT | DB1.DBW12 = 0   area fan/fann  old result off
+2026-12-24 10:11:09.989 | OUT | DB1.DBW12 = 2   area fan/fann  NG
+2026-12-24 10:14:08.853 | EVT | PLC communication OFF
+2026-12-24 10:14:08.857 | EVT | PLC communication ON  (127.0.0.1:1102, DB1)
+2026-12-24 10:14:08.893 | EVT | connected to the PLC 127.0.0.1:1102
+2026-12-24 10:14:08.906 | EVT | 2 model(s), watching 3 trigger value(s)
+2026-12-24 10:14:08.909 | EVT | DB1.DBW4 is already 3 - waiting for the next 0 -> 1
+2026-12-24 10:14:08.949 | EVT | DB1.DBW2 is already 4 - waiting for the next 0 -> 1
+2026-12-24 10:14:08.950 | IN  | model word = 4  -> model 'mashi'
+2026-12-24 10:14:09.145 | IN  | model word = 3  -> model 'ada'
+2026-12-24 10:14:09.145 | EVT | PLC selects model 'ada'
+2026-12-24 10:14:41.531 | IN  | DB1.DBW2 = 4
+2026-12-24 10:14:41.533 | IN  | model word = 4  -> model 'mashi'
+2026-12-24 10:14:41.533 | EVT | PLC selects model 'mashi'
+2026-12-24 10:14:41.730 | EVT | DB1.DBW2 = 4 is not used by model 'mashi'
+2026-12-24 10:14:46.694 | IN  | model word = 3  -> model 'ada'
+2026-12-24 10:14:46.694 | EVT | PLC selects model 'ada'
+2026-12-24 10:15:17.147 | IN  | DB1.DBW2 = 4
+2026-12-24 10:15:17.147 | IN  | model word = 4  -> model 'mashi'
+2026-12-24 10:15:17.148 | EVT | PLC selects model 'mashi'
+2026-12-24 10:15:17.802 | EVT | DB1.DBW2 = 4 is not used by model 'mashi'
+2026-12-24 10:15:42.178 | IN  | model word = 3  -> model 'ada'
+2026-12-24 10:15:42.179 | EVT | PLC selects model 'ada'
+2026-12-24 10:15:52.805 | IN  | DB1.DBW2 = 4
+2026-12-24 10:15:52.811 | IN  | model word = 4  -> model 'mashi'
+2026-12-24 10:15:52.811 | EVT | PLC selects model 'mashi'
+2026-12-24 10:15:53.461 | EVT | DB1.DBW2 = 4 is not used by model 'mashi'
+2026-12-24 10:17:31.878 | IN  | model word = 3  -> model 'ada'
+2026-12-24 10:17:31.878 | EVT | PLC selects model 'ada'
+2026-12-24 10:17:34.150 | IN  | DB1.DBW2 = 4
+2026-12-24 10:17:34.153 | IN  | model word = 4  -> model 'mashi'
+2026-12-24 10:17:34.153 | EVT | PLC selects model 'mashi'
+2026-12-24 10:17:34.836 | EVT | DB1.DBW2 = 4 is not used by model 'mashi'
+2026-12-24 10:27:32.145 | OUT | DB1.DBW10 = 2   area jk copy/box_detect  NG
+2026-12-24 10:27:32.147 | OUT | DB1.DBW12 = 2   area jk copy/box  NG
+2026-12-24 10:27:32.153 | OUT | DB1.DBW8 = 2   scene jk copy  NG
+2026-12-24 10:29:40.595 | IN  | model word = 3  -> model 'ada'
+2026-12-24 10:29:40.595 | EVT | PLC selects model 'ada'
+2026-12-24 10:29:42.653 | IN  | DB1.DBW2 = 4
+2026-12-24 10:29:42.660 | IN  | model word = 4  -> model 'mashi'
+2026-12-24 10:29:42.661 | EVT | PLC selects model 'mashi'
+2026-12-24 10:29:43.333 | EVT | DB1.DBW2 = 4 is not used by model 'mashi'
+2026-12-24 10:29:46.262 | IN  | model word = 3  -> model 'ada'
+2026-12-24 10:29:46.263 | EVT | PLC selects model 'ada'
+2026-12-24 10:30:11.108 | IN  | DB1.DBW4 = 3
+2026-12-24 10:30:11.155 | OUT | DB1.DBW6 = 0   scene jk  old result off
+2026-12-24 10:30:11.157 | OUT | DB1.DBW10 = 0   area jk/box_pos  old result off
+2026-12-24 10:30:11.969 | OUT | DB1.DBW10 = 2   area jk/box_pos  NG
+2026-12-24 10:30:11.969 | OUT | DB1.DBW6 = 9   scene jk  NG
+2026-12-24 13:45:16.558 | ERR | PLC connection lost (Connection closed by peer) - connecting again
+2026-12-24 13:45:16.558 | ERR | no connection to 127.0.0.1:1102 (TCP connection failed: [Errno 111] Connection refused) - trying every 3 s
+2026-12-24 13:46:53.005 | EVT | PLC communication ON  (127.0.0.1:1102, DB1)
+2026-12-24 13:46:53.066 | ERR | no connection to 127.0.0.1:1102 (TCP connection failed: [Errno 111] Connection refused) - trying every 3 s
+2026-12-24 13:46:54.544 | EVT | PLC communication OFF

@@ -107,6 +107,14 @@ def _cr_barcode_scene(store, scene):
 
 
 import plc_s7                   # Siemens S7 PLC link (python-snap7)
+import copy
+import station_extras           # copy settings, signals, validation
+import station_extras_ui
+import plc_station              # PLC communication (own settings)
+import plc_station_ui
+import copy
+import station_extras           # copy settings, signals, validation
+import station_extras_ui
 
 MODELS_BASE = "models"
 CANVAS_W, CANVAS_H = 940, 540
@@ -222,7 +230,15 @@ def purge_old_data(days=2, base=MODELS_BASE):
     if os.path.isdir(heads):
         for h in os.listdir(heads):
             roots.append(os.path.join(heads, h, "mes_logs"))
+            roots.append(os.path.join(heads, h, "validation_logs"))
     removed = 0
+    if os.path.isdir(heads):                 # tests of validation parts
+        for h in os.listdir(heads):
+            try:
+                removed += station_extras.val_purge(
+                    os.path.join(heads, h), days)
+            except OSError:
+                pass
     for root in roots:
         if not os.path.isdir(root):
             continue
@@ -1159,6 +1175,13 @@ class GlobalCommSettings:
             yaml.dump(self.data, f, default_flow_style=False, sort_keys=False)
 
 
+def comm_protocols(app):
+    """The PLC has its own window now; the old choice is shown only
+    while it is still in use."""
+    return [p for p in COMM_PROTOCOLS
+            if p[0] != "siemens_s7" or app.engine.protocol == p[0]]
+
+
 class CommConfig:
     """models/heads/<model>/communication.yaml — yaml keys keep the old names
     (head/parents/children/PLC) so existing files still load; only the UI
@@ -1276,6 +1299,28 @@ class CommConfig:
         miss = self.missing_fields()
         total = self.total_fields()
         return total - len(miss), total, miss
+
+
+def other_signals(app, head):
+    """{model: (signals, camera QR used)} of every other model."""
+    return {h: (CommConfig(app.heads, h).data,
+                app.heads.camera_qr_enabled(h))
+            for h in app.heads.list_heads() if h != head}
+
+
+def copy_settings(parent, app, head, preset):
+    """Window: copy settings of another model -> set of what was copied
+    ("cameras", "mes", "comm")."""
+    if not [h for h in app.heads.list_heads() if h != head]:
+        Message.info(parent, "NO OTHER MODEL",
+                     "There is no other model to copy from.")
+        return set()
+    dlg = station_extras_ui.CopySettingsDialog(
+        parent, sys.modules[__name__], app, head, preset)
+    dlg.exec()
+    if "cameras" in dlg.done_parts:
+        app.camera.release()         # opened again with the new cameras
+    return dlg.done_parts
 
 
 # ============================================================================
@@ -1781,7 +1826,8 @@ class S7Engine(CommEngine):
             head = scope[1] if scope[0] == "run" else None
             if scope[0] == "multi":
                 head = self.app._running_head()
-                head = head if head in scope[1] else None
+                head = head if scope[1].get(head, ("",))[0] == "run" \
+                    else None
             if head:
                 self._reset_outputs(head)
         self.app.after(0, lambda s=scope: self.app.dispatch_comm_trigger(
@@ -3617,6 +3663,9 @@ class App(QMainWindow):
         self.comm_log = CommLog()
         # TCP server or Siemens S7 - chosen in Monitor / Connection
         self.engine = CommRouter(self, self.comm_settings, self.comm_log)
+        # PLC (snap7): separate from the socket communication above
+        self.plc = plc_station.PlcEngine(
+            self, MODELS_BASE, plc_station.PlcLog(COMM_LOG_DIR))
 
         self._invoke.connect(self._on_invoke)
         self.purge_now()                       # 2-day buffer: at start-up…
@@ -3647,6 +3696,7 @@ class App(QMainWindow):
             self.app_config.data["health"].get("interval_s", 2)) * 1000)))
         QTimer.singleShot(800, self._health_tick)
         QTimer.singleShot(1000, self.engine.start)  # start the comm engine after the UI is up
+        QTimer.singleShot(1200, self.plc.autostart)   # PLC: if it was ON
 
         # keyboard / mouse lock while LOCKED, master password, hidden features
         sec = self.app_config.data["security"]
@@ -3801,6 +3851,7 @@ class App(QMainWindow):
             e.ignore()                 # locked: the program cannot be closed
             return
         self.engine.stop()
+        self.plc.stop()
         try:
             self.kiosk.release(wait=True)
             self.kiosk.recover(wait=True)
@@ -3982,6 +4033,7 @@ class App(QMainWindow):
         self._nav = ("head", head_name)
         self.camera.set_model(self.heads.camera_store(head_name))
         self._swap(HeadScreen, head_name)
+        self.plc.model_opened(head_name)
         if not announce:
             return
         sel = CommConfig(self.heads, head_name).data["head"].get("SELECT", "")
@@ -4009,9 +4061,9 @@ class App(QMainWindow):
         self.camera.set_model(self.heads.camera_store(head_name))
         self._swap(ModelCamerasScreen, head_name, on_done, start)
 
-    def finish_new_model(self, name):
+    def finish_new_model(self, name, mes_copied=False):
         """The rest of 'Add Model' after the cameras are chosen."""
-        if Message.confirm(
+        if not mes_copied and Message.confirm(
                 self, "Use MES for this model?",
                 "Choose Yes if the results of this model must be sent to "
                 "MES.\n\nYou can fill in the MES details later, with the "
@@ -4034,56 +4086,29 @@ class App(QMainWindow):
 
     # -- global trigger map --------------------------------------------------
     def build_trigger_map(self):
-        m = {}
-
-        def put(text, scope, where):
-            text = str(text or "").strip()
-            if not text:
-                return
-            if text in m and m[text] != scope:
-                old = m[text]
-                # the same scene / area trigger in several MODELS is fine
-                # (a PLC has one trigger word for every model): it runs in
-                # the model that is open -> ("multi", {head: run_scope})
-                if scope[0] == "run" and old[0] in ("run", "multi"):
-                    runs = (dict(old[1]) if old[0] == "multi"
-                            else {old[1]: old[2]})
-                    if scope[1] not in runs:
-                        runs[scope[1]] = scope[2]
-                        m[text] = ("multi", runs)
-                        return
-                self.comm_log.add("ERR", f"duplicate signal '{text}' "
-                                         f"({where}) ignored — already used")
-                return
-            m[text] = scope
-
-        for h in self.heads.list_heads():
-            cfg = CommConfig(self.heads, h)
-            put(cfg.data["head"].get("SELECT"), ("select", h), f"{h}.SELECT")
-            put(cfg.data["events"].get("ASK_MODEL"), ("ask",),
-                f"{h}.ASK_MODEL")
-            put(cfg.data["events"].get("BACK"), ("back",), f"{h}.BACK")
-            if self.heads.camera_qr_enabled(h):
-                put(cfg.data["qr"].get("TRIGGER"), ("qr", h),
-                    f"{h}.qr_trigger")
-            for p, pc in cfg.data["parents"].items():
-                put(pc.get("PLC"), ("run", h, ("parent", p)), f"{h}/{p}")
-                for c, cc in pc["children"].items():
-                    put(cc.get("PLC"), ("run", h, ("child", p, c)),
-                        f"{h}/{p}/{c}")
-        return m
+        """{text: scope} of every model.  The same text in several models
+        is fine: the model that is open decides.  Only the Select signal
+        must be different for every model."""
+        # (station_extras)
+        def report(text):
+            self.comm_log.add("ERR", text)
+        return station_extras.trigger_map(
+            [(h, CommConfig(self.heads, h).data,
+              self.heads.camera_qr_enabled(h))
+             for h in self.heads.list_heads()], report)
 
     def dispatch_comm_trigger(self, scope, source):
         if scope[0] == "multi":
             # trigger shared by several models -> the one that is open
             cur = self._running_head()
-            if cur not in scope[1]:
+            mine = station_extras.pick_scope(scope[1], cur)
+            if mine is None:
                 self.comm_log.add(
-                    "EVT", "run trigger IGNORED — none of the models "
+                    "EVT", "signal IGNORED — none of the models "
                            f"{', '.join(scope[1])} is open (client must send "
                            "the Select-signal first)")
                 return
-            scope = ("run", cur, scope[1][cur])
+            scope = mine
         if scope[0] == "select":
             # SELECTION ONLY — never starts any detection run
             head = scope[1]
@@ -4141,6 +4166,14 @@ class App(QMainWindow):
                 return
             self.current_screen.qr_client_trigger(source)
 
+
+    def plc_screen(self):
+        """For the PLC: ("model", screen) | ("home", None) | ("other",
+        None) = a setup page that must not be closed by the PLC."""
+        scr = self.current_screen
+        if isinstance(scr, HeadScreen):
+            return "model", scr
+        return ("home" if isinstance(scr, HomeScreen) else "other"), None
 
     def _running_head(self):
         scr = self.current_screen
@@ -4405,7 +4438,7 @@ class CommMonitor(QDialog):
         pl_.setStyleSheet("color: #c8c8d0; font-size: 9pt;")
         prow.addWidget(pl_)
         self.proto = CVar(QComboBox())
-        self.proto.setup(COMM_PROTOCOLS, app.engine.protocol)
+        self.proto.setup(comm_protocols(app), app.engine.protocol)
         self.proto.c.currentIndexChanged.connect(self._show_proto)
         prow.addWidget(self.proto.c, stretch=1)
         boxlay.addLayout(prow)
@@ -4989,6 +5022,8 @@ class MesDialog(QDialog):
 
         brow = QHBoxLayout()
         brow.addStretch()
+        brow.addWidget(styled_btn(self, "Copy from another model",
+                                  self._copy_other, color="#44444e"))
         brow.addWidget(styled_btn(self, "Test connection", self.test_login,
                                   color="#f59f00"))
         brow.addWidget(styled_btn(self, "Save", self.save,
@@ -4999,6 +5034,14 @@ class MesDialog(QDialog):
         lay.addLayout(brow)
 
     # ------------------------------------------------------------------
+    def _copy_other(self):
+        if "mes" not in copy_settings(self, self.app, self.head, ("mes",)):
+            return
+        cb, self.on_close = self.on_close, None      # show the new values
+        master = self.parent()
+        self.close()
+        MesDialog(master, self.app, self.head, on_close=cb).show()
+
     def _val_refresh(self):
         self.val_list.clear()
         self.val_list.addItems(self._val_serials)
@@ -5301,8 +5344,16 @@ class HomeScreen(BaseScreen):
         # first step of a new model: which cameras it uses (previews, order,
         # tuning); then the MES and barcode questions
         app = self.app
-        app.show_cameras(name, on_done=lambda: app.finish_new_model(name),
-                         start="picker")
+        got = set()
+        if len(app.heads.list_heads()) > 1 and Message.confirm(
+                self, "Copy settings from another model?",
+                "The new model can start with the cameras and the MES "
+                "settings of a model you have already."):
+            got = copy_settings(self, app, name, ("cameras", "mes"))
+        app.show_cameras(
+            name, on_done=lambda: app.finish_new_model(
+                name, mes_copied="mes" in got),
+            start="auto" if "cameras" in got else "picker")
 
     def delete_head(self, head_name):
         if Message.confirm(
@@ -5479,7 +5530,8 @@ class HeadScreen(BaseScreen):
         hl.addStretch()
         self.chips = {}
         for key, name in (("camera", "Camera"), ("network", "Network"),
-                          ("mes", "MES"), ("machine", "Machine")):
+                          ("mes", "MES"), ("machine", "Machine"),
+                          ("plc", "PLC")):
             if key == "mes" and not self.mes_active:
                 continue
             self.chips[key] = StatusChip(name)
@@ -5533,12 +5585,17 @@ class HeadScreen(BaseScreen):
                         styled_btn(self, "MES", self.open_mes_cfg,
                                    color="#44444e"),
                         styled_btn(self, "Machine", self.open_comm,
+                                   color="#44444e"),
+                        styled_btn(self, "PLC", self.open_plc,
                                    color="#44444e")]))
             tl.addStretch()
             tools = []
             if not locked:
                 tools.append(styled_btn(self, "Cameras",
                                         lambda: app.show_cameras(self.head),
+                                        color="#44444e"))
+                tools.append(styled_btn(self, "Copy Settings",
+                                        self.copy_from_model,
                                         color="#44444e"))
                 if self.n_scenes:
                     tools.append(styled_btn(self, "Reset Camera",
@@ -5578,7 +5635,13 @@ class HeadScreen(BaseScreen):
         self.canvas = VideoCanvas(cam)
         self.canvas.setMinimumSize(420, 260)
         clay.addWidget(self.canvas, stretch=1)
-        clay.addWidget(zoom_controls(cam, self.canvas))
+        self.zoom_bar = zoom_controls(cam, self.canvas)
+        clay.addWidget(self.zoom_bar)
+        self.compare_view = station_extras_ui.make_compare_view(
+            sys.modules[__name__])
+        self.compare_view.setVisible(False)
+        self._compare_on, self._compare_cam = False, None
+        clay.addWidget(self.compare_view, stretch=1)
 
         self.result_ctl = QWidget()
         rc = QHBoxLayout(self.result_ctl)
@@ -5956,6 +6019,10 @@ class HeadScreen(BaseScreen):
         eng = self.app.engine
         c["machine"].set(None if not eng.enabled
                          else eng.client_count() > 0, eng.status_text())
+        plc = self.app.plc
+        c["plc"].setVisible(bool(plc.enabled))   # only when it is used
+        c["plc"].set(plc.online() if plc.enabled else None,
+                     plc.status_text())
         if "mes" in c:
             c["mes"].set(self._mes_online)
 
@@ -6262,6 +6329,7 @@ class HeadScreen(BaseScreen):
         if self.prev_cycle:
             lay = self._dcard("PREVIOUS CYCLE")
             self._cycle_block(lay, "", self.prev_cycle)
+        self._validation_card()
         lay = self._dcard("SCENES AND AREAS  (every run)")
         if not c["scenes"]:
             e = QLabel("no runs yet")
@@ -6282,6 +6350,70 @@ class HeadScreen(BaseScreen):
         self.counter_detail_lay.addWidget(
             styled_btn(self.counter_detail, "Open full dashboard",
                        self.open_dashboard, color="#2f9e44"))
+
+    # -- validation parts (own results, not in the counters) -----------------
+    def copy_from_model(self):
+        if copy_settings(self, self.app, self.head,
+                         ("cameras", "mes", "comm")):
+            self.app.after(0, lambda: self.app.show_head(
+                self.head, announce=False))
+
+    def keep_days(self):
+        return self.app.app_config.data.get("retention", {}).get("days", 2)
+
+    def _validation_card(self):
+        """Show Details: OK / NG of every validation part."""
+        rows = station_extras.val_summary(
+            station_extras.val_records(
+                self.app.heads._head_dir(self.head), self.keep_days()),
+            self.mes_cfg.get("validation_serials") or [])
+        if not rows:
+            return
+        lay = self._dcard("VALIDATION PARTS  (not in the counter)")
+        for serial, ok, ng in rows:
+            self._counter_row(lay, serial, ok, ng)
+        lay.addWidget(styled_btn(self.counter_detail, "All test results",
+                                 self.open_validation, color="#2563c9"))
+
+    def open_validation(self):
+        station_extras_ui.ValidationDialog(
+            self, sys.modules[__name__]).exec()
+
+    def _validation_store(self):
+        """The finished test of a validation part: result, report and
+        pictures on this PC (deleted with the other run data)."""
+        rec = dict(self.prev_cycle or {})
+        serial = rec.get("serial") or "no serial"
+        stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:-3]
+        self._mes_flatten()
+        images = [((label, f"{stamp}_{i:02d}_"
+                    f"{station_extras.safe_name(label)}.jpg"), img)
+                  for i, (label, img) in enumerate(self.cycle_images)]
+        rec.update(serial=serial, ts=time.time(),
+                   pictures=[list(k) for k, _ in images])
+        head_dir = self.app.heads._head_dir(self.head)
+        lines = ["VALIDATION PART (not sent to MES)",
+                 f"model  : {self.head}", f"serial : {serial}",
+                 f"time   : {rec.get('date')} {rec.get('end')}",
+                 f"result : {'OK' if rec.get('ok') else 'NG'}"
+                 ] + list(self.cycle_report_lines)
+        up = self.app.app_config.data.get("mes_upload", {})
+        try:
+            station_extras.val_add(head_dir, rec, self.keep_days())
+        except OSError as e:
+            self.log(f"[validation] result NOT stored: {e}")
+            return
+
+        def work():
+            try:
+                station_extras.val_save_files(
+                    head_dir, serial, stamp, images, lines,
+                    int(up.get("max_width", 1024)),
+                    int(up.get("jpeg_quality", 75)))
+            except Exception as e:                   # noqa: BLE001
+                self.after(0, lambda e=e: self.log(
+                    f"[validation] pictures NOT stored: {e}"))
+        threading.Thread(target=work, daemon=True).start()
 
     # -- cycle status (this / previous) --------------------------------------
     def _current_cycle_view(self):
@@ -6387,7 +6519,8 @@ class HeadScreen(BaseScreen):
                        "sending" if self._mes_will_upload() else
                        "off" if not self.mes_active else "not sent")}
         self.prev_cycle = rec
-        self.app.heads.add_cycle_record(self.head, rec)
+        if not validation:           # validation parts: own list
+            self.app.heads.add_cycle_record(self.head, rec)
         self.cycle_areas, self.cycle_started = {}, None
         self.cycle_t0, self.cycle_rechecks = None, [0, 0]
         if self._dash is not None:
@@ -6768,7 +6901,7 @@ class HeadScreen(BaseScreen):
         ONLY CURRENT DATA: a run replaces every older run it covers (a
         re-run of a scene, or a whole-model run), so a failed first attempt
         never reaches MES once the part was re-run."""
-        if not self.mes_active or self.validation_mode:
+        if not self.mes_active:
             return
         stamp = datetime.datetime.now().strftime("%H:%M:%S")
         name = ("MODEL (all scenes)" if scope[0] == "head"
@@ -6801,7 +6934,8 @@ class HeadScreen(BaseScreen):
         # pictures: per SCENE one raw camera picture + one result picture
         # with the boxes (no pin map, no combined picture)
         scene_imgs = {}
-        if self.mes_cfg.get("upload_images", True):
+        if self.mes_cfg.get("upload_images", True) or \
+                self.validation_mode:
             for scene, sv in (views.get("scenes") or {}).items():
                 scene_imgs[scene] = (sv["raw"].copy(), sv["proc"].copy())
         self.cycle_runs = [r for r in self.cycle_runs
@@ -6995,7 +7129,12 @@ class HeadScreen(BaseScreen):
 
     def _qr_client_ready(self):
         eng = self.app.engine
-        return bool(eng.enabled and eng.client_count() > 0)
+        return bool(eng.enabled and eng.client_count() > 0) or \
+            self.app.plc.online()
+
+    def open_plc(self):
+        plc_station_ui.PlcWindow(self, sys.modules[__name__], self.app,
+                                 self.head).show()
 
     def _qr_close_toast(self):
         t, self._qr_toast = self._qr_toast, None
@@ -7287,6 +7426,7 @@ class HeadScreen(BaseScreen):
             self.app.comm_log.add("EVT", f"QR read OK '{res.value}' "
                                          f"[{source}] attempt "
                                          f"{self.qr_attempt}")
+            self.app.plc.qr_result(self.head, True)
             ok_sig = self._qr_sig("OK")
             if ok_sig:
                 self.app.engine.send(ok_sig, why="QR read OK")
@@ -7334,6 +7474,7 @@ class HeadScreen(BaseScreen):
         self._qr_close_toast()
         self.log(f"[QR] XX not read after {mx} attempts — {reason}")
         self.app.comm_log.add("EVT", f"QR FAILED after {mx} attempts")
+        self.app.plc.qr_result(self.head, False)
         ng_sig = self._qr_sig("NG")
         if ng_sig:
             self.app.engine.send(ng_sig, why=f"QR read NG after {mx} tries")
@@ -7494,6 +7635,7 @@ class HeadScreen(BaseScreen):
         if not self.scan_value:
             return
         if st is None:
+            self.app.plc.barcode(self.head, self.scan_value)
             signal = str(self.scanner_cfg.get("prefix", "")) + self.scan_value
         else:
             # "ng" = previous station failed, "pn" = already passed here
@@ -7601,6 +7743,7 @@ class HeadScreen(BaseScreen):
             self.app.comm_log.add("EVT", f"VALIDATION cycle '{serial}' "
                                          f"{'OK' if all_ok else 'NG'} — not "
                                          "sent to MES")
+            self._validation_store()
             self._mes_finished("skipped")
             self._start_next_cycle()
             return
@@ -7622,7 +7765,7 @@ class HeadScreen(BaseScreen):
             clear_layout(self.parent_btn_lay)
         self._roi_cache = {}
         self._children_cache = {}
-        self.compare_targets = [("WHOLE VIEW (all ROIs)", None, None)]
+        self.compare_targets = []        # filled scene by scene
         parents = self.app.heads.list_parents(self.head)
         if not parents and self.parent_btn_lay is not None:
             e = QLabel("No scenes yet.\nPress Add Scene")
@@ -7650,6 +7793,10 @@ class HeadScreen(BaseScreen):
                             (f"{p}  /  {cname}", p, cname))
                 self._roi_cache[p] = regs
                 self._children_cache[p] = loaded
+                if loaded:               # the whole picture of the scene
+                    self.compare_targets.insert(
+                        len(self.compare_targets) - len(loaded),
+                        (f"{p}  /  WHOLE VIEW", p, None))
             except Exception:
                 pass
         self.compare_sel.clear()
@@ -7771,8 +7918,8 @@ class HeadScreen(BaseScreen):
             return
         self.view = self.VIEW_COMPARE
         self.result_ctl.setVisible(False)
-        self.compare_ctl.setVisible(True)
-        self.canvas.fit()
+        self._compare_ui(True)
+        self.compare_view.fit()
 
     def set_compare_mode(self, mode):
         self.compare_mode = mode
@@ -7781,45 +7928,55 @@ class HeadScreen(BaseScreen):
         apply_btn_color(self.btn_overlay,
                         "#0ca678" if mode == "overlay" else "#44444e")
 
+    def _compare_ui(self, on):
+        """Compare view on / off (instead of the normal picture)."""
+        # (station_extras)
+        cam = self.app.camera
+        if on and not self._compare_on and hasattr(cam, "active_key"):
+            self._compare_cam = cam.active_key()
+        elif not on and self._compare_on:
+            old, self._compare_cam = self._compare_cam, None
+            if old and old[0] and cam.active_key() != old:
+                cam.use(*old)            # the live camera as before
+        self._compare_on = on
+        self.compare_ctl.setVisible(on)
+        self.compare_view.setVisible(on)
+        self.canvas.setVisible(not on)
+        self.zoom_bar.setVisible(not on)
+
     def _tick_compare(self):
-        frame = self.app.camera.get_frame()
-        if frame is None:
-            if self.app.camera.error:
-                self._show_cam_error()
-            return
         idx = self.compare_sel.currentIndex()
         if idx < 0 or idx >= len(self.compare_targets):
             return
-        label, p, c = self.compare_targets[idx]
-        if p is None:
-            master = self._master_whole()
-            current = frame.copy()
-            for regs in self._roi_cache.values():
-                for _, reg in regs:
-                    x, y, w, h = [int(v) for v in reg]
-                    cv2.rectangle(current, (x, y), (x + w, y + h),
-                                  (255, 120, 0), 2)
-        else:
-            d = dict(self._children_cache.get(p, [])).get(c)
-            if d is None:
+        _label, p, c = self.compare_targets[idx]
+        cv = self.compare_view
+        # the scene may have its own camera / settings set
+        cam = self.app.camera
+        store = self.app.heads.camera_store(self.head)
+        if store.has_cameras() and hasattr(cam, "active_key"):
+            sc = store.scene(p)
+            key = (sc["cam_id"], sc["profile"])
+            if cam.active_key() != key and not cam.use(*key):
+                cv.message(f"{store.cam_name(key[0])} of scene '{p}' "
+                           "is not connected")
                 return
-            master = d["region"]
-            x, y, w, h = [int(v) for v in d["reg"]]
-            frame = scale_frame(frame, get_scene_scale(self.parent_store, p))
-            fh, fw = frame.shape[:2]
-            x0, y0 = max(0, x), max(0, y)
-            x1, y1 = min(fw, x + w), min(fh, y + h)
-            if x1 <= x0 or y1 <= y0:
-                return
-            current = frame[y0:y1, x0:x1]
-        if master is None:
+        frame = cam.get_frame()
+        if frame is None:
+            if cam.error:
+                cv.message(cam.error)
             return
-        if self.compare_mode == "side":
-            img = side_by_side(master, current, "MASTER",
-                               f"CURRENT  ({label})")
-        else:
-            img = overlay_blend(master, current)
-        self.canvas.show(img)
+        loaded = dict(self._children_cache.get(p, []))
+        d = loaded.get(c) if c else next(
+            (x for x in loaded.values() if x.get("frame") is not None),
+            None)
+        if d is None or d.get("frame") is None:
+            return
+        # same size and same place as in a test
+        frame = scale_frame(frame, get_scene_scale(self.parent_store, p))
+        a, b, warn = station_extras.compare_pair(
+            d["frame"], frame, d["reg"] if c else None,
+            () if c else [x["reg"] for x in loaded.values()])
+        cv.show_pair(a, b, self.compare_mode == "overlay", warn)
 
     def _hold_result(self):
         """Show the result picture for a short time, then go back to the
@@ -7846,7 +8003,7 @@ class HeadScreen(BaseScreen):
         self.view = self.VIEW_LIVE
         self._live_seq = None          # redraw the live picture now
         self.result_ctl.setVisible(False)
-        self.compare_ctl.setVisible(False)
+        self._compare_ui(False)
         self.canvas.fit()
 
     def show_last_result(self):
@@ -7859,7 +8016,7 @@ class HeadScreen(BaseScreen):
         self.result_key = "result"
         self.btn_pinmap.setText("Map")
         self.view = self.VIEW_RESULT
-        self.compare_ctl.setVisible(False)
+        self._compare_ui(False)
         self.result_ctl.setVisible(True)
         self.canvas.fit()
         self.canvas.show(img)
@@ -8713,7 +8870,7 @@ class HeadScreen(BaseScreen):
         self.result_key = "result"
         self.btn_pinmap.setText("Map")
         self.view = self.VIEW_RESULT
-        self.compare_ctl.setVisible(False)
+        self._compare_ui(False)
         self.result_ctl.setVisible(True)
         self.canvas.fit()
         self.canvas.show(views["result"])
@@ -8755,13 +8912,17 @@ class HeadScreen(BaseScreen):
             self._show_result_views(views)
         if results:
             self._mes_collect(scope, logs, views, results)
-            self.app.heads.add_result_counts(self.head, scope, results)
+            if not self.validation_mode:
+                self.app.heads.add_result_counts(self.head, scope,
+                                                 results)
             self._track_areas(results)
             if R.get("rechecked"):            # dashboard: second checks
                 saved = bool(R.get("all_ok"))
                 self.cycle_rechecks[0 if saved else 1] += 1
-                self.app.heads.add_extra_count(
-                    self.head, "recheck", "saved" if saved else "still_ng")
+                if not self.validation_mode:
+                    self.app.heads.add_extra_count(
+                        self.head, "recheck",
+                        "saved" if saved else "still_ng")
             # --- cycle tracking: mark each FULLY-run scene, and when
             #     every scene of the model has been run -> one cycle
             for scene in full_scenes:
@@ -8783,7 +8944,8 @@ class HeadScreen(BaseScreen):
             if cycle_done:
                 cycle_ok = all(self.cycle_scene_results[s]
                                for s in all_scenes)
-                self.app.heads.add_cycle_count(self.head, cycle_ok)
+                if not self.validation_mode:
+                    self.app.heads.add_cycle_count(self.head, cycle_ok)
                 self.log(f" CYCLE COMPLETE — "
                          f"{'OK' if cycle_ok else 'NG'}  "
                          f"(all {len(all_scenes)} scene(s) run)")
@@ -8820,7 +8982,15 @@ class HeadScreen(BaseScreen):
                                              "(comm OFF)")
                 self.log(f"[OCR] comm OFF - '{msg}' not sent")
 
-    def _send_results(self, scope, results, final=False):
+    def _plc_results(self, results, mes_failed=False):
+        try:
+            self.app.plc.results(self.head, results, mes_failed)
+        except Exception:                             # noqa: BLE001
+            self.log("PLC results ERROR:\n" + traceback.format_exc())
+
+    def _send_results(self, scope, results, final=False, plc=True):
+        if plc:
+            self._plc_results(results)
         msgs = {"before": [], "after": []}
         if ocr_area is not None:                      # OCR
             try:
@@ -8853,6 +9023,7 @@ class HeadScreen(BaseScreen):
         if held is None:
             return
         scope, results = held
+        self._plc_results(results, mes_failed=outcome == "failed")
         if outcome == "failed":
             sig = str(self.comm_cfg.data.get("events", {})
                       .get("MES_FAIL", "") or "").strip()
@@ -8869,7 +9040,7 @@ class HeadScreen(BaseScreen):
                      "result is sent as usual")
         elif outcome == "offline":
             self.log("[MES] not connected — the result is sent as usual")
-        self._send_results(scope, results, final=True)
+        self._send_results(scope, results, final=True, plc=False)
 
     def open_ng_recovery_cfg(self):
         if not self.app.setup_open():
@@ -10679,7 +10850,9 @@ class CycleDashboard(QDialog):
         self.body.addWidget(card)
 
         # 7) latest parts table
-        card, lay = self._card("Latest parts", "newest first (last 20)")
+        card, lay = self._card("Latest parts", "newest first (last 20); "
+                               "validation parts: Show Details > All test "
+                               "results")
         head = QFrame()
         head.setStyleSheet("QFrame { background: #2f3a4c; border-radius: 4px; }"
                            " QLabel { color: white; font-size: 8pt;"
@@ -10692,9 +10865,9 @@ class CycleDashboard(QDialog):
         for txt, st in cols:
             hl.addWidget(QLabel(txt), stretch=st)
         lay.addWidget(head)
-        if not hist:
+        if not real:
             lay.addWidget(self._line("no finished part yet", muted=True))
-        for r in hist[-20:][::-1]:
+        for r in real[-20:][::-1]:
             failed = [f"{sc}/{a}" for sc, ar in (r.get("scenes") or {}).items()
                       for a, v in ar.items() if v is False]
             rc = []
@@ -11574,6 +11747,14 @@ class PlcSetupDialog(QDialog):
             d["qr"]["REQ"] = f"{a('qr_req')}={val('qr_req')}"
             d["qr"]["TRIGGER"] = f"{a('qr_trig')}={val('qr_trig')}"
             d["qr"]["OK"], d["qr"]["NG"] = res("qr_res")
+        bad = [b for b in station_extras.signal_problems(
+            d, self.app.heads.camera_qr_enabled(self.head),
+            other_signals(self.app, self.head), True)
+            if "Select signal" in b]
+        if bad:
+            Message.error(self, "MODEL NUMBER ALREADY USED",
+                          "Not saved: " + bad[0])
+            return
         self.cfg.save()
         sc = self.app.heads.get_scanner(self.head)
         if on("text"):
@@ -11628,7 +11809,7 @@ class CommScreen(BaseScreen):
         pl_.setStyleSheet("color: #c8c8d0; font-size: 10pt;")
         top.addWidget(pl_)
         self.proto = CVar(QComboBox())
-        self.proto.setup(COMM_PROTOCOLS, app.engine.protocol)
+        self.proto.setup(comm_protocols(app), app.engine.protocol)
         self.proto.c.setMinimumWidth(260)
         self.proto.c.setToolTip(
             "TCP server: the machine sends / receives text lines.\n"
@@ -11637,8 +11818,12 @@ class CommScreen(BaseScreen):
             "Connection Monitor.")
         self.proto.c.currentIndexChanged.connect(self._proto_changed)
         top.addWidget(self.proto.c)
-        top.addWidget(styled_btn(self, "PLC Setup (Siemens)",
-                                 self.open_plc_setup, color="#2f9e44"))
+        if app.engine.protocol == "siemens_s7":      # old PLC mode
+            top.addWidget(styled_btn(self, "PLC Setup (Siemens)",
+                                     self.open_plc_setup,
+                                     color="#2f9e44"))
+        top.addWidget(styled_btn(self, "Copy from Model",
+                                 self.copy_from_model, color="#44444e"))
         top.addWidget(styled_btn(self, "Connection Monitor",
                                  lambda: CommMonitor(self, app).show(),
                                  color="#845ef7"))
@@ -11681,6 +11866,10 @@ class CommScreen(BaseScreen):
         self.form_lay.setContentsMargins(0, 0, 0, 0)
         body.addWidget(self.form_holder)
         self.refresh_tree(select=("scanner",))
+
+    def copy_from_model(self):
+        if copy_settings(self, self.app, self.head, ("comm",)):
+            self.app.after(0, lambda: self.app.show_comm(self.head))
 
     def open_plc_setup(self):
         if PlcSetupDialog(self, self.app, self.head).exec():
@@ -12089,36 +12278,13 @@ class CommScreen(BaseScreen):
 
     # ------------------------------------------------------------------
     def _check_duplicate_triggers(self):
-        dups = []
-        m = {}
-
-        def put(text, where, run_head=None):
-            text = str(text or "").strip()
-            if not text:
-                return
-            if text in m:
-                old_where, old_heads = m[text]
-                # a scene/area trigger may be shared by DIFFERENT models
-                # (it runs in the model that is open)
-                if run_head and old_heads is not None \
-                        and run_head not in old_heads:
-                    old_heads.add(run_head)
-                    return
-                dups.append(f"'{text}' used by {old_where} AND {where}")
-            else:
-                m[text] = (where, {run_head} if run_head else None)
-
-        for h in self.app.heads.list_heads():
-            cfg = self.cfg if h == self.head \
-                else CommConfig(self.app.heads, h)
-            put(cfg.data["head"].get("SELECT"), f"{h}.SELECT")
-            if self.app.heads.camera_qr_enabled(h):
-                put(cfg.data["qr"].get("TRIGGER"), f"{h}.qr_trigger")
-            for p, pc in cfg.data["parents"].items():
-                put(pc.get("PLC"), f"{h}/{p}", run_head=h)
-                for c, cc in pc["children"].items():
-                    put(cc.get("PLC"), f"{h}/{p}/{c}", run_head=h)
-        return dups
+        """Signals used twice in THIS model, and a Select signal that
+        another model uses already."""
+        # (station_extras)
+        return station_extras.signal_problems(
+            self.cfg.data, self.app.heads.camera_qr_enabled(self.head),
+            other_signals(self.app, self.head),
+            self.app.engine.protocol == "siemens_s7")
 
     def save_current(self):
         sel = self.current_sel
@@ -12135,6 +12301,8 @@ class CommScreen(BaseScreen):
                 source=v.get("source") or "scanner")
             self.refresh_tree(select=sel)
             return
+        old_dups = set(self._check_duplicate_triggers())
+        old_data = copy.deepcopy(d)
         if sel[0] == "head":
             d["head"].update({k: v.get(k, "")
                               for k in ("SELECT", "OK", "NG")})
@@ -12150,11 +12318,13 @@ class CommScreen(BaseScreen):
         elif sel[0] == "child":
             cc = d["parents"][sel[1]]["children"][sel[2]]
             cc.update({k: v.get(k, "") for k in ("PLC", "OK", "NG")})
-        dups = self._check_duplicate_triggers()
-        if dups:
-            Message.warn(self, "Duplicate signal",
-                                "Warning — same signal string used more "
-                                "than once:\n\n" + "\n".join(dups))
+        dups = [x for x in self._check_duplicate_triggers()
+                if x not in old_dups]
+        if dups:                     # not saved; the typed text stays
+            self.cfg.data = old_data
+            Message.error(self, "SIGNAL ALREADY USED",
+                          "Not saved: " + "\n".join(dups))
+            return
         self.cfg.save()
         self.refresh_tree(select=sel)
 

@@ -1,0 +1,14 @@
+enabled: true
+ip: 127.0.0.1
+port: 1102
+rack: 0
+slot: 1
+db: 1
+poll_ms: 20
+model_word: '2'
+heartbeat:
+  'on': true
+  word: '0'
+  period_s: 5.0
+  max: 100
+  only_camera_ok: true

@@ -1,4 +1,4 @@
-protocol: siemens_s7
+protocol: tcp_server
 connection:
   ip: 192.168.0.50
   port: 2000
@@ -15,7 +15,7 @@ s7:
   select_on_connect: true
   reset_outputs: false
   heartbeat:
-    address: ''
+    address: DB1.DBW0
     period_s: 0.5
     max: 100
     only_camera_ok: true

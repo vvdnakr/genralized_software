@@ -1,0 +1,231 @@
+2026-12-23 17:27:35.309 | ERR | the OLD PLC mode of the socket page is still on - press 'Take over old PLC settings' in the PLC window
+2026-12-23 17:32:31.434 | ERR | the OLD PLC mode of the socket page is still on - press 'Take over old PLC settings' in the PLC window
+2026-12-23 17:32:47.816 | EVT | PLC communication ON  (192.168.0.1:102, DB1)
+2026-12-23 17:32:52.847 | ERR | no connection to 192.168.0.1:102 (TCP connection failed: timed out) - trying every 3 s
+2026-12-23 17:33:24.965 | EVT | PLC communication OFF
+2026-12-23 17:33:33.607 | EVT | PLC communication ON  (127.0.0.1:1102, DB1)
+2026-12-23 17:33:33.609 | EVT | connected to the PLC 127.0.0.1:1102
+2026-12-23 17:33:33.612 | EVT | 1 model(s), watching 0 trigger value(s)
+2026-12-23 17:33:33.692 | IN  | model word = 0  -> no model has this number
+2026-12-23 17:33:34.096 | IN  | model word = 3  -> model 'ada'
+2026-12-23 17:34:47.307 | EVT | PLC communication OFF
+2026-12-23 17:34:47.311 | EVT | PLC communication ON  (127.0.0.1:1102, DB1)
+2026-12-23 17:34:47.312 | EVT | connected to the PLC 127.0.0.1:1102
+2026-12-23 17:34:47.350 | EVT | 1 model(s), watching 1 trigger value(s)
+2026-12-23 17:34:47.394 | IN  | model word = 3  -> model 'ada'
+2026-12-23 17:35:36.786 | IN  | DB1.DBW4 = 1
+2026-12-23 17:36:15.892 | IN  | DB1.DBW4 = 1
+2026-12-23 17:36:34.672 | IN  | DB1.DBW4 = 1
+2026-12-23 17:37:38.915 | IN  | DB1.DBW4 = 1
+2026-12-23 17:38:02.203 | IN  | DB1.DBW4 = 1
+2026-12-23 17:39:30.644 | EVT | PLC communication OFF
+2026-12-23 17:39:30.650 | EVT | PLC communication ON  (127.0.0.1:1102, DB1)
+2026-12-23 17:39:30.651 | EVT | connected to the PLC 127.0.0.1:1102
+2026-12-23 17:39:30.653 | EVT | 1 model(s), watching 0 trigger value(s)
+2026-12-23 17:39:30.708 | IN  | model word = 3  -> model 'ada'
+2026-12-23 17:39:48.373 | EVT | PLC communication OFF
+2026-12-23 17:39:48.377 | EVT | PLC communication ON  (127.0.0.1:1102, DB1)
+2026-12-23 17:39:48.379 | EVT | connected to the PLC 127.0.0.1:1102
+2026-12-23 17:39:48.381 | EVT | 1 model(s), watching 1 trigger value(s)
+2026-12-23 17:39:48.432 | EVT | DB1.DBW4 is already 1 - waiting for the next 0 -> 1
+2026-12-23 17:39:48.435 | IN  | model word = 3  -> model 'ada'
+2026-12-23 17:39:49.732 | EVT | PLC communication OFF
+2026-12-23 17:39:49.735 | EVT | PLC communication ON  (127.0.0.1:1102, DB1)
+2026-12-23 17:39:49.736 | EVT | connected to the PLC 127.0.0.1:1102
+2026-12-23 17:39:49.776 | EVT | 1 model(s), watching 1 trigger value(s)
+2026-12-23 17:39:49.777 | EVT | DB1.DBW4 is already 1 - waiting for the next 0 -> 1
+2026-12-23 17:39:49.781 | IN  | model word = 3  -> model 'ada'
+2026-12-23 17:39:49.970 | EVT | PLC communication OFF
+2026-12-23 17:39:49.974 | EVT | PLC communication ON  (127.0.0.1:1102, DB1)
+2026-12-23 17:39:49.976 | EVT | connected to the PLC 127.0.0.1:1102
+2026-12-23 17:39:49.979 | EVT | 1 model(s), watching 1 trigger value(s)
+2026-12-23 17:39:49.980 | EVT | DB1.DBW4 is already 1 - waiting for the next 0 -> 1
+2026-12-23 17:39:49.980 | IN  | model word = 3  -> model 'ada'
+2026-12-23 17:39:54.676 | EVT | PLC communication OFF
+2026-12-23 17:39:54.680 | EVT | PLC communication ON  (127.0.0.1:1102, DB1)
+2026-12-23 17:39:54.681 | EVT | connected to the PLC 127.0.0.1:1102
+2026-12-23 17:39:54.725 | EVT | 1 model(s), watching 1 trigger value(s)
+2026-12-23 17:39:54.728 | IN  | model word = 3  -> model 'ada'
+2026-12-23 17:39:55.590 | EVT | PLC communication OFF
+2026-12-23 17:39:55.594 | EVT | PLC communication ON  (127.0.0.1:1102, DB1)
+2026-12-23 17:39:55.596 | EVT | connected to the PLC 127.0.0.1:1102
+2026-12-23 17:39:55.600 | EVT | 1 model(s), watching 1 trigger value(s)
+2026-12-23 17:39:55.662 | EVT | PLC communication OFF
+2026-12-23 17:39:55.667 | EVT | PLC communication ON  (127.0.0.1:1102, DB1)
+2026-12-23 17:39:55.668 | IN  | model word = 3  -> model 'ada'
+2026-12-23 17:39:55.668 | EVT | connected to the PLC 127.0.0.1:1102
+2026-12-23 17:39:55.673 | EVT | 1 model(s), watching 1 trigger value(s)
+2026-12-23 17:39:55.718 | IN  | model word = 3  -> model 'ada'
+2026-12-23 17:39:55.922 | EVT | PLC communication OFF
+2026-12-23 17:39:55.926 | EVT | PLC communication ON  (127.0.0.1:1102, DB1)
+2026-12-23 17:39:55.928 | EVT | connected to the PLC 127.0.0.1:1102
+2026-12-23 17:39:55.932 | EVT | 1 model(s), watching 1 trigger value(s)
+2026-12-23 17:39:55.973 | IN  | model word = 3  -> model 'ada'
+2026-12-23 17:39:59.983 | EVT | PLC communication OFF
+2026-12-23 17:39:59.986 | EVT | PLC communication ON  (127.0.0.1:1102, DB1)
+2026-12-23 17:40:00.033 | EVT | connected to the PLC 127.0.0.1:1102
+2026-12-23 17:40:00.035 | EVT | 1 model(s), watching 1 trigger value(s)
+2026-12-23 17:40:00.080 | IN  | model word = 3  -> model 'ada'
+2026-12-23 17:40:00.602 | EVT | PLC communication OFF
+2026-12-23 17:40:00.606 | EVT | PLC communication ON  (127.0.0.1:1102, DB1)
+2026-12-23 17:40:00.651 | EVT | connected to the PLC 127.0.0.1:1102
+2026-12-23 17:40:00.653 | EVT | 1 model(s), watching 1 trigger value(s)
+2026-12-23 17:40:00.663 | IN  | model word = 3  -> model 'ada'
+2026-12-23 17:40:00.716 | EVT | PLC communication OFF
+2026-12-23 17:40:00.720 | EVT | PLC communication ON  (127.0.0.1:1102, DB1)
+2026-12-23 17:40:00.721 | EVT | connected to the PLC 127.0.0.1:1102
+2026-12-23 17:40:00.763 | EVT | 1 model(s), watching 1 trigger value(s)
+2026-12-23 17:40:00.772 | EVT | PLC communication OFF
+2026-12-23 17:40:00.776 | EVT | PLC communication ON  (127.0.0.1:1102, DB1)
+2026-12-23 17:40:00.777 | IN  | model word = 3  -> model 'ada'
+2026-12-23 17:40:00.778 | EVT | connected to the PLC 127.0.0.1:1102
+2026-12-23 17:40:00.782 | EVT | 1 model(s), watching 1 trigger value(s)
+2026-12-23 17:40:00.822 | IN  | model word = 3  -> model 'ada'
+2026-12-23 17:40:46.112 | EVT | PLC communication OFF
+2026-12-23 17:40:46.116 | EVT | PLC communication ON  (127.0.0.1:1102, DB1)
+2026-12-23 17:40:46.117 | EVT | connected to the PLC 127.0.0.1:1102
+2026-12-23 17:40:46.121 | EVT | 1 model(s), watching 2 trigger value(s)
+2026-12-23 17:40:46.164 | IN  | model word = 3  -> model 'ada'
+2026-12-23 17:40:48.406 | EVT | PLC communication OFF
+2026-12-23 17:40:48.410 | EVT | PLC communication ON  (127.0.0.1:1102, DB1)
+2026-12-23 17:40:48.411 | EVT | connected to the PLC 127.0.0.1:1102
+2026-12-23 17:40:48.415 | EVT | 1 model(s), watching 2 trigger value(s)
+2026-12-23 17:40:48.416 | IN  | model word = 3  -> model 'ada'
+2026-12-23 17:44:02.298 | ERR | PLC connection lost (Connection closed by peer) - connecting again
+2026-12-23 17:44:02.299 | ERR | no connection to 127.0.0.1:1102 (TCP connection failed: [Errno 111] Connection refused) - trying every 3 s
+2026-12-23 17:44:08.312 | EVT | connected to the PLC 127.0.0.1:1102
+2026-12-23 17:44:08.317 | IN  | model word = 3  -> model 'ada'
+2026-12-23 17:44:11.146 | ERR | PLC connection lost (Connection closed by peer) - connecting again
+2026-12-23 17:44:11.146 | ERR | no connection to 127.0.0.1:1102 (TCP connection failed: [Errno 111] Connection refused) - trying every 3 s
+2026-12-23 17:44:26.470 | EVT | PLC communication OFF
+2026-12-23 17:44:26.473 | EVT | PLC communication ON  (127.0.0.1:1102, DB1)
+2026-12-23 17:44:26.473 | ERR | no connection to 127.0.0.1:1102 (TCP connection failed: [Errno 111] Connection refused) - trying every 3 s
+2026-12-23 17:44:29.520 | EVT | connected to the PLC 127.0.0.1:1102
+2026-12-23 17:44:29.573 | EVT | 1 model(s), watching 2 trigger value(s)
+2026-12-23 17:44:29.583 | IN  | model word = 3  -> model 'ada'
+2026-12-23 17:44:44.738 | EVT | PLC communication OFF
+2026-12-23 17:44:44.744 | EVT | PLC communication ON  (127.0.0.1:1102, DB1)
+2026-12-23 17:44:44.746 | EVT | connected to the PLC 127.0.0.1:1102
+2026-12-23 17:44:44.812 | EVT | 1 model(s), watching 2 trigger value(s)
+2026-12-23 17:44:44.821 | IN  | model word = 3  -> model 'ada'
+2026-12-23 17:45:02.939 | IN  | DB1.DBW4 = 3
+2026-12-23 17:45:02.994 | OUT | DB1.DBW6 = 0   scene jk  old result off
+2026-12-23 17:45:03.789 | OUT | DB1.DBW6 = 9   scene jk  NG
+2026-12-23 17:45:34.490 | IN  | DB1.DBW4 = 3
+2026-12-23 17:45:34.534 | OUT | DB1.DBW6 = 0   scene jk  old result off
+2026-12-23 17:45:35.094 | OUT | DB1.DBW6 = 9   scene jk  NG
+2026-12-23 17:45:58.743 | IN  | DB1.DBW4 = 3
+2026-12-23 17:45:58.756 | OUT | DB1.DBW6 = 0   scene jk  old result off
+2026-12-23 17:45:59.510 | OUT | DB1.DBW6 = 9   scene jk  NG
+2026-12-23 17:46:13.534 | OUT | DB1.DBW6 = 9   TEST
+2026-12-23 17:46:13.765 | OUT | DB1.DBW6 = 9   TEST
+2026-12-23 17:46:13.871 | OUT | DB1.DBW6 = 9   TEST
+2026-12-23 17:46:13.981 | OUT | DB1.DBW6 = 9   TEST
+2026-12-23 17:46:14.264 | OUT | DB1.DBW6 = 9   TEST
+2026-12-23 17:46:14.467 | OUT | DB1.DBW6 = 9   TEST
+2026-12-23 17:46:14.664 | OUT | DB1.DBW6 = 9   TEST
+2026-12-23 17:46:16.482 | OUT | DB1.DBW6 = 0   TEST
+2026-12-23 17:46:17.855 | OUT | DB1.DBW6 = 8   TEST
+2026-12-23 17:46:18.038 | OUT | DB1.DBW6 = 8   TEST
+2026-12-23 17:46:18.235 | OUT | DB1.DBW6 = 8   TEST
+2026-12-23 17:46:18.544 | OUT | DB1.DBW6 = 8   TEST
+2026-12-23 17:46:18.701 | OUT | DB1.DBW6 = 8   TEST
+2026-12-23 17:46:18.932 | OUT | DB1.DBW6 = 8   TEST
+2026-12-23 17:46:19.279 | OUT | DB1.DBW6 = 8   TEST
+2026-12-23 17:46:34.992 | OUT | DB1.DBW6 = 8   TEST
+2026-12-23 17:46:35.124 | OUT | DB1.DBW6 = 8   TEST
+2026-12-23 17:46:35.362 | OUT | DB1.DBW6 = 8   TEST
+2026-12-23 17:46:35.564 | OUT | DB1.DBW6 = 8   TEST
+2026-12-23 17:47:09.208 | EVT | PLC communication OFF
+2026-12-23 17:47:09.212 | EVT | PLC communication ON  (127.0.0.1:1102, DB1)
+2026-12-23 17:47:09.213 | EVT | connected to the PLC 127.0.0.1:1102
+2026-12-23 17:47:09.258 | EVT | 1 model(s), watching 2 trigger value(s)
+2026-12-23 17:47:09.260 | EVT | DB1.DBW4 is already 3 - waiting for the next 0 -> 1
+2026-12-23 17:47:09.261 | IN  | model word = 3  -> model 'ada'
+2026-12-23 17:47:29.544 | EVT | PLC communication OFF
+2026-12-23 17:47:29.548 | EVT | PLC communication ON  (127.0.0.1:1102, DB1)
+2026-12-23 17:47:29.550 | EVT | connected to the PLC 127.0.0.1:1102
+2026-12-23 17:47:29.593 | EVT | 1 model(s), watching 2 trigger value(s)
+2026-12-23 17:47:29.594 | EVT | DB1.DBW4 is already 3 - waiting for the next 0 -> 1
+2026-12-23 17:47:29.595 | IN  | model word = 3  -> model 'ada'
+2026-12-23 17:47:38.864 | IN  | DB1.DBW2 = 4
+2026-12-23 17:47:38.867 | IN  | model word = 4  -> no model has this number
+2026-12-23 17:47:38.878 | OUT | DB1.DBW8 = 0   area fan/fann  old result off
+2026-12-23 17:47:42.551 | OUT | DB1.DBW8 = 2   area fan/fann  NG
+2026-12-23 17:47:52.912 | IN  | model word = 3  -> model 'ada'
+2026-12-23 17:47:54.315 | IN  | DB1.DBW2 = 4
+2026-12-23 17:47:54.315 | IN  | model word = 4  -> no model has this number
+2026-12-23 17:47:54.380 | OUT | DB1.DBW8 = 0   area fan/fann  old result off
+2026-12-23 17:47:55.565 | OUT | DB1.DBW8 = 2   area fan/fann  NG
+2026-12-23 17:48:00.212 | IN  | model word = 3  -> model 'ada'
+2026-12-23 17:48:06.410 | IN  | DB1.DBW4 = 3
+2026-12-23 17:48:06.480 | OUT | DB1.DBW6 = 0   scene jk  old result off
+2026-12-23 17:48:07.312 | OUT | DB1.DBW6 = 9   scene jk  NG
+2026-12-23 17:48:16.534 | IN  | DB1.DBW2 = 4
+2026-12-23 17:48:16.538 | IN  | model word = 4  -> no model has this number
+2026-12-23 17:48:16.548 | OUT | DB1.DBW8 = 0   area fan/fann  old result off
+2026-12-23 17:48:17.662 | OUT | DB1.DBW8 = 2   area fan/fann  NG
+2026-12-23 17:48:25.856 | IN  | model word = 3  -> model 'ada'
+2026-12-23 17:48:28.393 | IN  | DB1.DBW2 = 4
+2026-12-23 17:48:28.399 | IN  | model word = 4  -> no model has this number
+2026-12-23 17:48:28.407 | OUT | DB1.DBW8 = 0   area fan/fann  old result off
+2026-12-23 17:48:29.610 | OUT | DB1.DBW8 = 2   area fan/fann  NG
+2026-12-23 17:48:46.191 | IN  | DB1.DBW4 = 3
+2026-12-23 17:48:46.234 | OUT | DB1.DBW6 = 0   scene jk  old result off
+2026-12-23 17:48:46.843 | OUT | DB1.DBW6 = 9   scene jk  NG
+2026-12-23 17:54:40.269 | EVT | PLC communication OFF
+2026-12-23 17:54:40.273 | EVT | PLC communication ON  (127.0.0.1:1102, DB1)
+2026-12-23 17:54:40.275 | EVT | connected to the PLC 127.0.0.1:1102
+2026-12-23 17:54:40.283 | EVT | 1 model(s), watching 2 trigger value(s)
+2026-12-23 17:54:40.284 | EVT | DB1.DBW4 is already 3 - waiting for the next 0 -> 1
+2026-12-23 17:54:40.284 | EVT | DB1.DBW2 is already 4 - waiting for the next 0 -> 1
+2026-12-23 17:54:40.326 | IN  | model word = 4  -> no model has this number
+2026-12-23 17:54:40.372 | IN  | model word = 3  -> model 'ada'
+2026-12-23 17:54:49.887 | EVT | PLC communication OFF
+2026-12-23 17:54:49.892 | EVT | PLC communication ON  (127.0.0.1:1102, DB1)
+2026-12-23 17:54:49.893 | EVT | connected to the PLC 127.0.0.1:1102
+2026-12-23 17:54:49.935 | EVT | 1 model(s), watching 2 trigger value(s)
+2026-12-23 17:54:49.936 | EVT | DB1.DBW4 is already 3 - waiting for the next 0 -> 1
+2026-12-23 17:54:49.939 | IN  | model word = 3  -> model 'ada'
+2026-12-23 17:54:51.173 | EVT | PLC communication OFF
+2026-12-23 17:54:51.177 | EVT | PLC communication ON  (127.0.0.1:1102, DB1)
+2026-12-23 17:54:51.178 | EVT | connected to the PLC 127.0.0.1:1102
+2026-12-23 17:54:51.185 | EVT | 1 model(s), watching 2 trigger value(s)
+2026-12-23 17:54:51.222 | EVT | DB1.DBW4 is already 3 - waiting for the next 0 -> 1
+2026-12-23 17:54:51.224 | IN  | model word = 3  -> model 'ada'
+2026-12-23 17:54:51.485 | EVT | PLC communication OFF
+2026-12-23 17:54:51.489 | EVT | PLC communication ON  (127.0.0.1:1102, DB1)
+2026-12-23 17:54:51.491 | EVT | connected to the PLC 127.0.0.1:1102
+2026-12-23 17:54:51.536 | EVT | 1 model(s), watching 2 trigger value(s)
+2026-12-23 17:54:51.577 | EVT | DB1.DBW4 is already 3 - waiting for the next 0 -> 1
+2026-12-23 17:54:51.588 | IN  | model word = 3  -> model 'ada'
+2026-12-23 17:55:06.917 | EVT | PLC communication OFF
+2026-12-23 17:55:06.921 | EVT | PLC communication ON  (127.0.0.1:1102, DB1)
+2026-12-23 17:55:06.964 | EVT | connected to the PLC 127.0.0.1:1102
+2026-12-23 17:55:06.971 | EVT | 1 model(s), watching 2 trigger value(s)
+2026-12-23 17:55:06.972 | EVT | DB1.DBW4 is already 3 - waiting for the next 0 -> 1
+2026-12-23 17:55:06.975 | IN  | model word = 3  -> model 'ada'
+2026-12-23 17:55:16.344 | EVT | PLC communication OFF
+2026-12-23 17:55:16.348 | EVT | PLC communication ON  (127.0.0.1:1102, DB1)
+2026-12-23 17:55:16.349 | EVT | connected to the PLC 127.0.0.1:1102
+2026-12-23 17:55:16.392 | EVT | 1 model(s), watching 2 trigger value(s)
+2026-12-23 17:55:16.393 | EVT | DB1.DBW4 is already 3 - waiting for the next 0 -> 1
+2026-12-23 17:55:16.393 | IN  | model word = 3  -> model 'ada'
+2026-12-23 17:55:21.010 | EVT | PLC communication OFF
+2026-12-23 17:55:21.015 | EVT | PLC communication ON  (127.0.0.1:1102, DB1)
+2026-12-23 17:55:21.018 | EVT | connected to the PLC 127.0.0.1:1102
+2026-12-23 17:55:21.091 | EVT | 1 model(s), watching 2 trigger value(s)
+2026-12-23 17:55:21.092 | EVT | DB1.DBW4 is already 3 - waiting for the next 0 -> 1
+2026-12-23 17:55:21.093 | IN  | model word = 3  -> model 'ada'
+2026-12-23 17:55:31.675 | EVT | PLC communication OFF
+2026-12-23 17:55:31.679 | EVT | PLC communication ON  (127.0.0.1:1102, DB1)
+2026-12-23 17:55:31.680 | EVT | connected to the PLC 127.0.0.1:1102
+2026-12-23 17:55:31.725 | EVT | 1 model(s), watching 2 trigger value(s)
+2026-12-23 17:55:31.727 | EVT | DB1.DBW4 is already 3 - waiting for the next 0 -> 1
+2026-12-23 17:55:31.727 | IN  | model word = 3  -> model 'ada'
+2026-12-23 17:55:59.690 | IN  | DB1.DBW4 = 3
+2026-12-23 17:55:59.752 | OUT | DB1.DBW6 = 0   scene jk  old result off
+2026-12-23 17:55:59.754 | OUT | DB1.DBW10 = 0   area jk/box_pos  old result off
+2026-12-23 17:56:00.438 | OUT | DB1.DBW10 = 2   area jk/box_pos  NG
+2026-12-23 17:56:00.477 | OUT | DB1.DBW6 = 9   scene jk  NG
+2026-12-23 17:56:05.737 | EVT | PLC communication OFF
