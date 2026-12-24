@@ -290,7 +290,7 @@ def tools_slug(area_dir):
     return f"vs-pt-tools-{area_key(area_dir)}"
 
 
-def build_tools(model, dest, log=print):
+def build_tools(model, dest, log=print, start=None):
     """Offline kit for a Kaggle machine WITHOUT internet:
         dest/wheels/   the training library (pure Python wheels, no deps -
                        everything else is on Kaggle's image already)
@@ -333,6 +333,10 @@ def build_tools(model, dest, log=print):
             shutil.copy2(src, os.path.join(dest, "weights", name))
             got.append(f"weights: {name}")
         shutil.rmtree(os.path.join(dest, "_dl"), ignore_errors=True)
+    if start:                 # the trained model the training starts from
+        shutil.copy2(start["path"], os.path.join(dest, "weights",
+                                                 start["cloud"]))
+        got.append(f"start model: {start['cloud']}")
     # files kept for PCs without internet (torchvision, RF-DETR)
     local = os.path.join("models", "part_train_weights")
     if os.path.isdir(local):
@@ -575,6 +579,9 @@ sys.exit(code)
 def kernel_script(job, backend, topic, gpu=True):
     """The notebook source for one run."""
     j = {k: job[k] for k in ("model_id", "settings")}
+    if job.get("start"):                 # brought along in the offline kit
+        j["start"] = dict(job["start"], path="models/part_train_weights/"
+                          + job["start"]["cloud"])
     return (KERNEL_TEMPLATE
             .replace("__JOB__", repr(j))
             .replace("__GPU__", repr(bool(gpu)))

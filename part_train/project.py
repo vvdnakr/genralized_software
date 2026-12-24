@@ -199,6 +199,14 @@ class PartProject:
                     o["cls"] -= 1
                 keep.append(o)
             s["objects"] = keep
+            og = s.get("orig")            # marks kept for area changes
+            if og:
+                for o in og["objects"]:
+                    if o["cls"] == idx:
+                        self._rm(self.path(o["mask"]))
+                og["objects"] = [
+                    dict(o, cls=o["cls"] - (o["cls"] > idx))
+                    for o in og["objects"] if o["cls"] != idx]
         del self.classes[idx]
         self.save()
 
@@ -259,14 +267,25 @@ class PartProject:
         for o in s["objects"]:
             self._rm(self.path(o["mask"]))
         self._rm(self.path(s["file"]))
+        self._drop_original(s)
         self.shots.remove(s)
         if not self.shots and not self.data["backgrounds"]:
             self.data["region_size"] = None
+            self.data["region_rect"] = None
         self.save()
 
     def set_objects(self, sid, objects):
         """objects = [(cls, mask uint8 0/255)] - replaces what was marked."""
         s = self.shot(sid)
+        objects = [(int(c), (np.asarray(m) > 127).astype(np.uint8) * 255)
+                   for c, m in objects]
+        have = self.objects_of(sid)
+        if len(have) == len(objects) == len(s["objects"]) and all(
+                a[0] == b[0] and np.array_equal(a[1], b[1])
+                for a, b in zip(have, objects)):
+            return                         # only looked at, not changed
+        if s.get("orig"):
+            s["orig"]["edited"] = True
         for o in s["objects"]:
             self._rm(self.path(o["mask"]))
         os.makedirs(self.path("masks"), exist_ok=True)
@@ -313,6 +332,7 @@ class PartProject:
         for b in list(self.backgrounds):
             if b["id"] == bid:
                 self._rm(self.path(b["file"]))
+                self._drop_original(b)
                 self.backgrounds.remove(b)
         self.save()
 
@@ -402,6 +422,16 @@ class PartProject:
             probs.append("Backgrounds are switched on but none added.")
         return not probs, probs
 
+    def new_shots(self):
+        """Marked source shots taken after the last pictures were made."""
+        try:
+            t = os.path.getmtime(self.path("generated", "index.json"))
+        except OSError:
+            return []
+        last = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(t))
+        return [s["id"] for s in self.source_shots()
+                if s["objects"] and str(s.get("time", "")) > last]
+
     # ----------------------------------------------------------- generated
     def gen_index(self):
         try:
@@ -449,6 +479,13 @@ class PartProject:
         shutil.rmtree(self.path("generated"), ignore_errors=True)
 
     # ------------------------------------------------------------- helpers
+    def _drop_original(self, item):
+        """Forget the picture kept for area changes (region_fit.py)."""
+        og = item.pop("orig", None)
+        if og:
+            for f in [og["file"]] + [o["mask"] for o in og["objects"]]:
+                self._rm(self.path(f))
+
     @staticmethod
     def _rm(p):
         try:

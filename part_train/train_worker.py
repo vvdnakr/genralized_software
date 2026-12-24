@@ -72,6 +72,14 @@ class Job:
         from part_train.zoo import BY_ID
         self.model = BY_ID[self.d["model_id"]]
         self.s = dict(self.d.get("settings") or {})
+        # "Start from" a trained model: {"path", "label", "classes", ...}
+        self.start = self.d.get("start") or None
+        if self.start and not os.path.isfile(self.start["path"]):
+            raise RuntimeError("the model to start from is missing: "
+                               + self.start["path"])
+        if self.start and self.start.get("model_id") != self.d["model_id"]:
+            raise RuntimeError("the model to start from is of another kind "
+                               f"than {self.model['name']}")
 
     def stop_wanted(self):
         return os.path.isfile(self.stop_file)
@@ -119,8 +127,13 @@ def prepare_data(job):
             split = json.load(f)
         names = {it["name"] for it in p.generated()} | \
             {s["id"] for s in p.shots}
-        if any(k not in names for v in split.values() for k in v):
-            split = None                       # pictures changed
+        need = {it["name"] for it in p.generated()} | \
+            {s["id"] for s in p.test_shots()}
+        if p.data["gen"].get("keep_real", True):
+            need |= {s["id"] for s in p.source_shots() if s["objects"]}
+        have = {k for v in split.values() for k in v}
+        if have - names or need - have:
+            split = None                       # pictures changed or added
     if split is None:
         split = make_split(p)
     info = export(p, job.model["fmt"], split)
@@ -137,13 +150,45 @@ def gpu_mem():
     return None
 
 
+def _same_parts(job, p):
+    return bool(job.start) and \
+        list(job.start.get("classes") or []) == list(p.classes)
+
+
+def _base_score(job, p, split, run):
+    """How good is the model we start from on the pictures of now?
+    run(split name) -> metrics.  Only when its part names are the same."""
+    if not _same_parts(job, p):
+        return
+    part = "test" if split.get("test") else "val"
+    if not split.get(part):
+        return
+    try:
+        mt = run(part)
+        emit("base", part=part, n=len(split[part]), metrics={
+            k: mt.get(k) for k in ("precision", "recall", "mAP50",
+                                   "mAP50-95", "mask_mAP50",
+                                   "mask_mAP50-95")})
+    except Exception as e:                          # noqa: BLE001
+        log(f"The start model could not be checked first: {e}", "warn")
+
+
+def _ultra_metrics(rd):
+    return {"precision": rd.get("metrics/precision(B)"),
+            "recall": rd.get("metrics/recall(B)"),
+            "mAP50": rd.get("metrics/mAP50(B)"),
+            "mAP50-95": rd.get("metrics/mAP50-95(B)"),
+            "mask_mAP50": rd.get("metrics/mAP50(M)"),
+            "mask_mAP50-95": rd.get("metrics/mAP50-95(M)")}
+
+
 # ========================================================== ultralytics
 def train_ultralytics(job, p, split, info):
     from ultralytics import YOLO, RTDETR
     m = job.model
     s = job.s
     g = p.data["gen"]
-    w = m["weights"]
+    w = job.start["path"] if job.start else m["weights"]
     model = (RTDETR if m["family"] == "RT-DETR" else YOLO)(w)
     state = {"t_epoch": time.time(), "t_batch": 0.0, "nb": 0, "i": 0}
 
@@ -232,6 +277,21 @@ def train_ultralytics(job, p, split, info):
         args["lr0"] = float(s["lr0"])
     if s.get("optimizer"):
         args["optimizer"] = s["optimizer"]
+    if job.start:
+        # going on from a trained model: small steps, or it forgets what it
+        # knows ("auto" would choose big ones and ignore lr0)
+        args.setdefault("optimizer", "AdamW")
+        args.setdefault("lr0", 0.0005)
+        args.update(warmup_epochs=1.0, warmup_bias_lr=0.0)
+        log(f"Going on from: {job.start.get('label', w)}")
+
+        def run_base(part):
+            r = (RTDETR if m["family"] == "RT-DETR" else YOLO)(w).val(
+                data=info["yaml"], split=part, imgsz=args["imgsz"], batch=1,
+                device=args["device"], plots=False, project=job.run_dir,
+                name="start_model", exist_ok=True, verbose=False)
+            return _ultra_metrics(r.results_dict)
+        _base_score(job, p, split, run_base)
     log(f"Training {m['name']} on {args['device']}: {epochs} epochs, "
         f"batch {args['batch']}, {args['imgsz']} px")
     model.train(**args)
@@ -374,6 +434,45 @@ def _tv_build_plain(mid, n_cls, min_size, max_size):
     return m
 
 
+def _tv_freeze_norm(module):
+    """BatchNorm -> frozen, as in torchvision's own pretrained models: with
+    2-4 pictures per batch the statistics would get worse."""
+    import torch
+    from torchvision.ops import FrozenBatchNorm2d
+    for name, ch in module.named_children():
+        if isinstance(ch, torch.nn.BatchNorm2d):
+            f = FrozenBatchNorm2d(ch.num_features, eps=ch.eps)
+            for k in ("weight", "bias", "running_mean", "running_var"):
+                getattr(f, k).copy_(getattr(ch, k).detach())
+            setattr(module, name, f)
+        else:
+            _tv_freeze_norm(ch)
+
+
+def _tv_start(job, n_cls, min_size, max_size):
+    """The network with the weights of the trained model we start from.
+    Layers that depend on the number of parts start new when it changed."""
+    import torch
+    mid = job.model["id"]
+    ck = torch.load(job.start["path"], map_location="cpu",
+                    weights_only=False)
+    sd = ck["model"] if isinstance(ck, dict) and "model" in ck else ck
+    # no download needed: every weight comes from the start model
+    model = _tv_build_plain(mid, n_cls, min_size, max_size)
+    mine = model.state_dict()
+    same = {k: v for k, v in sd.items()
+            if k in mine and mine[k].shape == v.shape}
+    model.load_state_dict(same, strict=False)
+    if mid in ("tv-fcos", "tv-frcnn-mbv3", "tv-frcnn-mbv3-320"):
+        _tv_freeze_norm(model.backbone)
+    new = [k for k, v in mine.items() if k not in same
+           and not k.endswith("num_batches_tracked")]
+    log(f"Going on from: {job.start.get('label', job.start['path'])}"
+        + (f" ({len(new)} layer(s) for the part names start new)"
+           if new else ""))
+    return model
+
+
 class _CocoSet:
     def __init__(self, root, split, masks, flip_h=False, flip_v=False,
                  train=False):
@@ -487,7 +586,8 @@ def train_torchvision(job, p, split, info):
     imgsz = int(s.get("imgsz", 640))
     k = imgsz / max(W, H)
     min_size, max_size = max(32, int(min(W, H) * k)), imgsz
-    model = _tv_build(m["id"], n_cls, min_size, max_size).to(device)
+    model = (_tv_start(job, n_cls, min_size, max_size) if job.start else
+             _tv_build(m["id"], n_cls, min_size, max_size)).to(device)
     tr = _CocoSet(root, "train", masks, g.get("flip_h"), g.get("flip_v"),
                   train=True)
     va = _CocoSet(root, "val", masks) if split.get("val") else None
@@ -498,7 +598,11 @@ def train_torchvision(job, p, split, info):
                                                               2)),
         collate_fn=lambda b: tuple(zip(*b)), drop_last=len(tr) > bs)
     params = [q for q in model.parameters() if q.requires_grad]
-    lr0 = float(s.get("lr0") or 0.01 * bs / 16)
+    # going on from a trained model: smaller steps, so it does not forget
+    lr0 = float(s.get("lr0") or (0.003 if job.start else 0.01) * bs / 16)
+    if job.start:
+        _base_score(job, p, split, lambda part: _tv_eval(
+            model, te if part == "test" else va, device, masks))
     opt = torch.optim.SGD(params, lr=lr0, momentum=0.9, weight_decay=1e-4)
     epochs = int(s.get("epochs", 50))
     nb = max(1, len(dl))
@@ -653,7 +757,13 @@ def train_rfdetr(job, p, split, info):
     cls = getattr(rfdetr, m["weights"])
     local = os.path.join("models", "part_train_weights",
                          f"{m['weights']}.pth")
-    if os.environ.get("PT_NO_PRETRAIN") == "1":       # tests only
+    if job.start:                          # go on from a trained model
+        log(f"Going on from: {job.start.get('label', job.start['path'])}")
+        if split.get("test"):
+            _base_score(job, p, split, lambda part: _rfdetr_test(
+                job.start["path"], m, p, info))
+        model = cls(pretrain_weights=job.start["path"])
+    elif os.environ.get("PT_NO_PRETRAIN") == "1":       # tests only
         model = cls(pretrain_weights=None)
     elif os.path.isfile(local):                       # PCs without internet
         model = cls(pretrain_weights=local)
@@ -716,8 +826,8 @@ def _rfdetr_test(best, m, p, info):
 
 # ========================================================== main
 def main(path):
-    job = Job(path)
     try:
+        job = Job(path)
         if os.path.isfile(job.stop_file):
             os.remove(job.stop_file)
         from part_train import hardware

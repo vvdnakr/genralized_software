@@ -168,7 +168,8 @@ def upload_tools(api, job, p, user):
     try:
         emit("stage", text="Preparing the offline kit (library + "
              "pretrained weights)…")
-        got = kc.build_tools(job.model, build, log=lambda t: log(t, "warn"))
+        got = kc.build_tools(job.model, build, log=lambda t: log(t, "warn"),
+                             start=job.start)
         if not got:
             return None
 
@@ -182,6 +183,10 @@ def upload_tools(api, job, p, user):
                              make_zip, "tools.zip", kc.tools_digest(build),
                              "tools_digest", "offline kit")
     except Exception as e:                              # noqa: BLE001
+        if job.start:          # without it there is nothing to go on from
+            raise RuntimeError("the model to start from could not be "
+                               "uploaded to Kaggle: "
+                               + kc.friendly(str(e))) from None
         log(f"Offline kit not uploaded ({kc.friendly(str(e))}) - the "
             "notebook then needs internet", "warn")
         return None
@@ -256,6 +261,9 @@ def main(path):
         emit("start", model=job.model["id"], name=job.model["name"],
              counts={}, hardware=["Kaggle"], settings=job.s, data_dir="")
     else:
+        if job.start:
+            from part_train.start_from import cloud_name
+            job.start["cloud"] = cloud_name(job.start["path"])
         emit("stage", text="Preparing the data (labels for this model)…")
         p, split, info = prepare_data(job)
         if not split.get("train"):

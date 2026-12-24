@@ -4,12 +4,13 @@ apply_region_train_patch.py  -  Part Train: changed areas + "Start from".
     python apply_region_train_patch.py            (next to ui_pyqt6_improved.py)
     python apply_region_train_patch.py --check    (only says what would change)
 
-Changes 9 files in part_train/ (64 changes); the main program is not touched.
+Changes 9 files in part_train/ (63 changes); the main program is not touched.
 All or nothing: when one place does not fit, no file is changed.  A backup
 <file>.bak_region is written once.  Running it again changes nothing.
 
 Needs in part_train/:  region_fit.py  region_dialog.py  start_from.py
 """
+import ast
 import os
 import shutil
 import sys
@@ -145,10 +146,7 @@ FILES = [
          '        r.note = note\n'),
          (
          '        r.note = note\n'
-         '        # original weights: the input size can follow the area size\n'
-         '        r.original = not (rt and rt.get("variant", "pt") != "pt") or \\\n'
-         '            bool(note)\n'
-         '        r.mdir = mdir\n')),
+         '        _any_size(r, area_dir)       # predict() for any size of the area\n')),
         ((
          '            used.add(j)\n'
          '    return out\n'
@@ -181,6 +179,18 @@ FILES = [
          '                              value=(114, 114, 114)), ox, oy\n'
          '\n'
          '\n'
+         'def _any_size(run, area_dir):\n'
+         '    """From now on run.predict() takes an area of any size.  Done where the\n'
+         '    model is loaded, so it works wherever it is called from."""\n'
+         '    rt = (run.info or {}).get("runtime") or {}\n'
+         '    # original weights: the input size can follow the area size\n'
+         '    run.original = rt.get("variant", "pt") == "pt" or bool(run.note)\n'
+         '    run.mdir = model_dir(area_dir)\n'
+         '    run.net_predict = run.predict\n'
+         '    run.predict = lambda image, conf: predict_any_size(run, image, conf)\n'
+         '    return run\n'
+         '\n'
+         '\n'
          'def predict_any_size(run, image, conf):\n'
          '    """run.predict() for an area that may have another size than the one the\n'
          '    model was trained with.  Every network scales the picture to its own\n'
@@ -192,19 +202,19 @@ FILES = [
          '    zoom = float(info.get("zoom") or 1.0)       # camera zoom changed since\n'
          '    if not rs or (int(rs[0]) == W and int(rs[1]) == H and\n'
          '                  abs(zoom - 1.0) < 0.01):\n'
-         '        return run.predict(image, conf)\n'
+         '        return run.net_predict(image, conf)\n'
          '    tw, th = float(rs[0]) * zoom, float(rs[1]) * zoom\n'
          '    if abs(tw - W) < 1 and abs(th - H) < 1:\n'
-         '        return run.predict(image, conf)\n'
+         '        return run.net_predict(image, conf)\n'
          '    backend = info.get("backend", "ultralytics")\n'
          '    S = float(info.get("imgsz") or 640)\n'
          '    square = str(info.get("family", "")).startswith("RT-DETR")\n'
          '    # 1. smaller area: grey border up to the size it was trained with\n'
          '    if W <= tw and H <= th:\n'
          '        im, ox, oy = _padded(image, int(round(tw)), int(round(th)))\n'
-         '        return _shift(run.predict(im, conf), ox, oy, W, H)\n'
+         '        return _shift(run.net_predict(im, conf), ox, oy, W, H)\n'
          '    # 2. bigger area: a bigger network input (original weights can do that)\n'
-         '    m = run\n'
+         '    m, net = run, run.net_predict\n'
          '    if backend in ("ultralytics", "torchvision") and not square and \\\n'
          '            not getattr(run, "original", True):\n'
          '        m = getattr(run, "_orig", None)\n'
@@ -214,6 +224,7 @@ FILES = [
          '            print("Part Train: the area is bigger than the one the faster "\n'
          '                  "version was built for - using the original weights "\n'
          '                  "(slower). Train again and build it again in step 8.")\n'
+         '        net = m.predict\n'
          '    k = S / max(tw, th)                          # network px per area px\n'
          '    if backend == "ultralytics" and not square:\n'
          '        size = max(32, int(np.ceil(max(W, H) * k / 32.0 - 1e-6)) * 32)\n'
@@ -222,7 +233,7 @@ FILES = [
          '                             side if H > W else H)\n'
          '        was, m.imgsz = m.imgsz, size\n'
          '        try:\n'
-         '            return _shift(m.predict(im, conf), ox, oy, W, H)\n'
+         '            return _shift(net(im, conf), ox, oy, W, H)\n'
          '        finally:\n'
          '            m.imgsz = was\n'
          '    tr = getattr(getattr(m, "m", None), "transform", None)\n'
@@ -232,7 +243,7 @@ FILES = [
          '        tr.min_size = (max(16, int(round(min(W, H) * k))),)\n'
          '        tr.max_size = max(16, int(np.ceil(max(W, H) * k)))\n'
          '        try:\n'
-         '            return m.predict(image, conf)\n'
+         '            return net(image, conf)\n'
          '        finally:\n'
          '            tr.min_size, tr.max_size = was\n'
          '    # 3. networks with one fixed input (RF-DETR, RT-DETR, SSDlite): keep the\n'
@@ -240,14 +251,8 @@ FILES = [
          '    f = max(W / tw, H / th)\n'
          '    im, ox, oy = _padded(image, max(W, int(round(tw * f))),\n'
          '                         max(H, int(round(th * f))))\n'
-         '    return _shift(m.predict(im, conf), ox, oy, W, H)\n'
-         '\n')),
-        ((
-         '    with _lock:\n'
-         '        found = run.predict(image, max(0.01, floor))\n'),
-         (
-         '    with _lock:\n'
-         '        found = predict_any_size(run, image, max(0.01, floor))\n'))]),
+         '    return _shift(net(im, conf), ox, oy, W, H)\n'
+         '\n'))]),
     ('train_worker.py', [
         ((
          '        self.s = dict(self.d.get("settings") or {})\n'),
@@ -1003,6 +1008,14 @@ def main(argv):
         except SyntaxError as e:
             bad.append(f"{fname}: {e}")
         ready.append((fname, path, src, todo, len(edits)))
+    for fname, _p, src, _t, _n in ready:           # the hook needs area_dir
+        if fname == "infer.py":
+            ok = any("_any_size(r, area_dir)" in (ast.get_source_segment(
+                src, fn) or "") and "area_dir" in [
+                a.arg for a in fn.args.args] for fn in ast.walk(
+                    ast.parse(src)) if isinstance(fn, ast.FunctionDef))
+            if not ok:
+                bad.append("infer.py: get_runner looks different")
     if bad:
         print("NOT PATCHED - nothing was changed:")
         for b in bad:

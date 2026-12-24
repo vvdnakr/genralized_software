@@ -38,6 +38,7 @@ from . import synth
 from .export import make_split, export, FORMATS, mask_to_label
 from .views import ZoomView, ImageViewer, zoom_bar
 from .gen_panel import SettingsPanel
+from . import region_fit
 
 C_BG, C_PANEL, C_LINE, C_FIELD = "#0a0c1a", "#121530", "#272c58", "#080a17"
 C_TEXT, C_MUTED = "#eef0ff", "#9aa3d0"
@@ -283,6 +284,79 @@ class PartTrainWizard(QDialog):
         if not self._fitted:
             self._fitted = True
             QTimer.singleShot(0, self.fit_to_screen)
+            QTimer.singleShot(300, self._area_check)
+
+    # ------------------------------------------- the area was drawn again
+    def _area_rect(self):
+        """[x, y, w, h] of the area in the camera picture (the scene
+        builder knows it); None for nested areas - they move with their
+        outer object, so their place says nothing."""
+        par = self.parentWidget()
+        reg = getattr(par, "reg", None)
+        if getattr(par, "inside", None) or not isinstance(
+                reg, (tuple, list)) or len(reg) != 4:
+            return None
+        return [int(v) for v in reg]
+
+    def _area_check(self, live=None):
+        """The area is not the one the shots were taken with -> offer to fit
+        them.  True = shots and area belong together now."""
+        rect = self._area_rect()
+        if live is None and self._region is not None:
+            live = self._region()
+        size = ((live.shape[1], live.shape[0]) if live is not None else
+                tuple(rect[2:]) if rect else None)
+        if size is None:
+            return True                           # nothing to compare with
+        if rect and tuple(rect[2:]) != tuple(size):
+            rect = None
+        why = region_fit.change(self.p, size, rect)
+        if why is None:
+            if rect and self.p.data.get("region_size") and \
+                    not self.p.data.get("region_rect"):
+                self.p.data["region_rect"] = rect
+                self.p.save()
+            return True
+        if self._gen_running() or self.train_page.running() or \
+                self.deploy_page.running():
+            return False
+        if self.stack.currentIndex() == 2:
+            self._save_marks()
+        from .region_dialog import RegionDialog, FIT, AGAIN
+        from .project import as_bgr
+        dlg = RegionDialog(self, self.p, size, rect, as_bgr(live), why, btn,
+                           hint, title, QSS)
+        dlg.exec()
+        if dlg.answer == FIT:
+            self._area_new()
+            say(self, "info", "Shots fitted to the new area",
+                region_fit.report_text(dlg.report))
+            return True
+        if dlg.answer == AGAIN and ask(
+                self, "Delete all shots?", f"{len(self.p.shots)} shot(s), "
+                f"{len(self.p.backgrounds)} empty-station picture(s) and the "
+                "generated pictures are deleted.", yes="Delete", no="Keep"):
+            for s in list(self.p.shots):
+                self.p.remove_shot(s["id"])
+            for b in list(self.p.backgrounds):
+                self.p.remove_background(b["id"])
+            self.p.data["region_size"] = None
+            self.p.data["region_rect"] = None
+            self.p.clear_generated()
+            self.p.save()
+            self._area_new()
+            return True
+        self._set_status("The shots do not belong to the area as it is now. "
+                         "'Take shot' asks again.", C_WARN)
+        return False
+
+    def _area_new(self):
+        """Shots changed on disk: forget what is shown, open a fitting
+        step."""
+        self._mark_sid = None
+        self._thumbs.clear()
+        k = self.stack.currentIndex()
+        self.go(min(k, max(1, self._first_open_step())))
 
     # ------------------------------------------------------- navigation
     def _first_open_step(self):
@@ -611,6 +685,8 @@ class PartTrainWizard(QDialog):
             say(self, "error", "No camera picture", "The camera gives no "
                 "picture right now.")
             return
+        if not self._area_check(img):
+            return
         if self._too_similar(img) and not ask(
                 self, "This shot looks the same as one you have",
                 "Turn or move the part first - the same picture again "
@@ -619,18 +695,11 @@ class PartTrainWizard(QDialog):
         try:
             self.p.add_shot(img, role)
         except ValueError as e:
-            if ask(self, "The area size changed",
-                   f"{e}\n\nDelete all shots and start again with the new "
-                   "area?", yes="Start again", no="Cancel"):
-                for s in list(self.p.shots):
-                    self.p.remove_shot(s["id"])
-                for b in list(self.p.backgrounds):
-                    self.p.remove_background(b["id"])
-                self.p.data["region_size"] = None
-                self.p.clear_generated()
-                self.p.add_shot(img, role)
-            else:
-                return
+            say(self, "warn", "Shot not added", str(e))
+            return
+        if not self.p.data.get("region_rect") and self._area_rect():
+            self.p.data["region_rect"] = self._area_rect()
+            self.p.save()
         self._fill_shots()
         self.lst_shots.scrollToBottom()
 
@@ -986,6 +1055,8 @@ class PartTrainWizard(QDialog):
         if img is None:
             say(self, "error", "No camera picture")
             return
+        if not self._area_check(img):
+            return
         self.p.add_background(img)
         self._bg_toggled()
 
@@ -1105,10 +1176,14 @@ class PartTrainWizard(QDialog):
                                 self._gen_start(append=True), "#44444e",
                                 "Keeps the pictures you have and makes new "
                                 "ones until the number is reached")
+        self.btn_gen_new = btn("Add pictures for the new shots",
+                               self._gen_new, C_ACCENT,
+                               "Keeps all pictures and makes more, using the "
+                               "parts of the new shots first")
         self.btn_gen_stop = btn("■  Stop", self._gen_stop, C_NG)
         col = QVBoxLayout()
         col.addLayout(self._row([self.btn_gen, self.btn_gen_more,
-                                 self.btn_gen_stop]))
+                                 self.btn_gen_new, self.btn_gen_stop]))
         self.pb = QProgressBar()
         col.addWidget(self.pb)
         self.log_gen = QTextEdit()
@@ -1155,10 +1230,28 @@ class PartTrainWizard(QDialog):
         run = self._gen_running()
         self.btn_gen.setEnabled(not run)
         self.btn_gen_more.setEnabled(not run and bool(self.p.generated()))
+        new = [] if run else self.p.new_shots()
+        self.btn_gen_new.setVisible(bool(new))
+        self.btn_gen_new.setText(f"Add {self._n_for_new(new)} pictures for "
+                                 f"{len(new)} new shot(s)")
         self.btn_gen_stop.setEnabled(run)
         self.btn_close.setEnabled(not run)
 
-    def _gen_start(self, append=False):
+    def _n_for_new(self, new):
+        """As many pictures per new shot as the old shots have, 30 at
+        least."""
+        have = len(self.p.generated())
+        old = max(1, len(self.p.source_shots()) - len(new))
+        return int(max(30, min(have, round(have * len(new) / old))))
+
+    def _gen_new(self):
+        new = self.p.new_shots()
+        if new:
+            self.sp_count.setValue(len(self.p.generated())
+                                   + self._n_for_new(new))
+            self._gen_start(append=True, focus=new)
+
+    def _gen_start(self, append=False, focus=None):
         ok, probs = self.p.readiness()
         if not ok:
             say(self, "warn", "Not ready yet", "\n".join(probs))
@@ -1182,7 +1275,7 @@ class PartTrainWizard(QDialog):
                 synth.generate(
                     self.p, progress=lambda d, t: self._bridge.progress.emit(
                         d, t), stop=lambda: self._stop,
-                    log=self._bridge.log.emit, append=append)
+                    log=self._bridge.log.emit, append=append, focus=focus)
             except Exception as e:                       # noqa: BLE001
                 err = f"{e}"
             self._bridge.done.emit(err)
@@ -1571,5 +1664,12 @@ def summary_of(area_dir):
     p = PartProject(area_dir)
     if not p.exists():
         return "Not started"
-    return (f"{len(p.classes)} part name(s), {len(p.source_shots())} shots, "
-            f"{len(p.test_shots())} test, {len(p.generated())} pictures")
+    txt = (f"{len(p.classes)} part name(s), {len(p.source_shots())} shots, "
+           f"{len(p.test_shots())} test, {len(p.generated())} pictures")
+    from .infer import model_info
+    was = (model_info(area_dir) or {}).get("region_size")
+    now = p.data.get("region_size")
+    if was and now and list(was) != list(now):
+        txt += (f"  -  the model was trained with {was[0]}x{was[1]} px, the "
+                f"shots now have {now[0]}x{now[1]} px: train again")
+    return txt

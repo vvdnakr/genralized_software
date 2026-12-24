@@ -759,6 +759,14 @@ class Generator:
         self.by_cls = {}
         for it in self.data["instances"]:
             self.by_cls.setdefault(it.cls, []).append(it)
+        if self.g.get("layout") == "loose":
+            # parts cut by the edge when the area was made smaller are not
+            # pasted as whole parts (as long as there are whole ones)
+            cut = {(s["id"], k) for s in project.shots
+                   for k, o in enumerate(s["objects"]) if o.get("cut")}
+            for c, its in self.by_cls.items():
+                whole = [i for i in its if (i.sid, i.idx) not in cut]
+                self.by_cls[c] = whole or its
         self.use = {id(it): 0 for it in self.data["instances"]}
         self._cls_use = {}
         self.g["_mono"] = self.data["mono"]
@@ -1155,11 +1163,16 @@ class Generator:
 
 # ---------------------------------------------------------------- batch
 def generate(project, count=None, progress=None, stop=None, log=None,
-             append=False, workers=None):
+             append=False, workers=None, focus=None):
     """Generate pictures into <project>/generated.  append=True tops up to
     `count` (after deleting some) instead of starting again.
+    focus: ids of new shots whose parts are used first.
     progress(done, total); stop() -> True to stop.  Returns the item list."""
     gen = Generator(project, log)
+    if focus:
+        for it in gen.data["instances"]:
+            if it.sid not in focus:
+                gen.use[id(it)] = 3
     if not gen.data["instances"]:
         raise RuntimeError("no marked part in the source shots")
     count = int(count or project.data["gen"]["count"])

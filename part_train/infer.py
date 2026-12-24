@@ -116,6 +116,7 @@ def get_runner(area_dir):
                     f"({e.name}) - run: python install_training.py")
         r.info = info
         r.note = note
+        _any_size(r, area_dir)       # predict() for any size of the area
         _cache[key] = (sig, r)
         return r
 
@@ -147,6 +148,104 @@ def _pair(master, cur, tol):
             out[i] = j
             used.add(j)
     return out
+
+
+def _shift(found, ox, oy, W, H):
+    """Finds on the padded picture -> pixels of the area."""
+    out = []
+    for c, s, x1, y1, x2, y2, poly, ang in found:
+        x1, x2 = max(0.0, x1 - ox), min(float(W), x2 - ox)
+        y1, y2 = max(0.0, y1 - oy), min(float(H), y2 - oy)
+        if x2 - x1 < 1 or y2 - y1 < 1:
+            continue
+        if poly is not None:
+            poly = [[min(float(W), max(0.0, px - ox)),
+                     min(float(H), max(0.0, py - oy))] for px, py in poly]
+        out.append((c, s, x1, y1, x2, y2, poly, ang))
+    return out
+
+
+def _padded(image, cw, ch):
+    H, W = image.shape[:2]
+    ox, oy = (cw - W) // 2, (ch - H) // 2
+    return cv2.copyMakeBorder(image, oy, ch - H - oy, ox, cw - W - ox,
+                              cv2.BORDER_CONSTANT,
+                              value=(114, 114, 114)), ox, oy
+
+
+def _any_size(run, area_dir):
+    """From now on run.predict() takes an area of any size.  Done where the
+    model is loaded, so it works wherever it is called from."""
+    rt = (run.info or {}).get("runtime") or {}
+    # original weights: the input size can follow the area size
+    run.original = rt.get("variant", "pt") == "pt" or bool(run.note)
+    run.mdir = model_dir(area_dir)
+    run.net_predict = run.predict
+    run.predict = lambda image, conf: predict_any_size(run, image, conf)
+    return run
+
+
+def predict_any_size(run, image, conf):
+    """run.predict() for an area that may have another size than the one the
+    model was trained with.  Every network scales the picture to its own
+    input size, so without this the parts would look bigger or smaller to
+    it than the parts it learned."""
+    info = run.info
+    H, W = image.shape[:2]
+    rs = info.get("region_size")
+    zoom = float(info.get("zoom") or 1.0)       # camera zoom changed since
+    if not rs or (int(rs[0]) == W and int(rs[1]) == H and
+                  abs(zoom - 1.0) < 0.01):
+        return run.net_predict(image, conf)
+    tw, th = float(rs[0]) * zoom, float(rs[1]) * zoom
+    if abs(tw - W) < 1 and abs(th - H) < 1:
+        return run.net_predict(image, conf)
+    backend = info.get("backend", "ultralytics")
+    S = float(info.get("imgsz") or 640)
+    square = str(info.get("family", "")).startswith("RT-DETR")
+    # 1. smaller area: grey border up to the size it was trained with
+    if W <= tw and H <= th:
+        im, ox, oy = _padded(image, int(round(tw)), int(round(th)))
+        return _shift(run.net_predict(im, conf), ox, oy, W, H)
+    # 2. bigger area: a bigger network input (original weights can do that)
+    m, net = run, run.net_predict
+    if backend in ("ultralytics", "torchvision") and not square and \
+            not getattr(run, "original", True):
+        m = getattr(run, "_orig", None)
+        if m is None:
+            from .runtimes import make_runner
+            m = run._orig = make_runner(info, run.mdir, None)
+            print("Part Train: the area is bigger than the one the faster "
+                  "version was built for - using the original weights "
+                  "(slower). Train again and build it again in step 8.")
+        net = m.predict
+    k = S / max(tw, th)                          # network px per area px
+    if backend == "ultralytics" and not square:
+        size = max(32, int(np.ceil(max(W, H) * k / 32.0 - 1e-6)) * 32)
+        side = max(max(W, H), int(round(size / k)))
+        im, ox, oy = _padded(image, side if W >= H else W,
+                             side if H > W else H)
+        was, m.imgsz = m.imgsz, size
+        try:
+            return _shift(net(im, conf), ox, oy, W, H)
+        finally:
+            m.imgsz = was
+    tr = getattr(getattr(m, "m", None), "transform", None)
+    if backend == "torchvision" and tr is not None and \
+            getattr(tr, "fixed_size", None) is None:
+        was = tr.min_size, tr.max_size
+        tr.min_size = (max(16, int(round(min(W, H) * k))),)
+        tr.max_size = max(16, int(np.ceil(max(W, H) * k)))
+        try:
+            return net(image, conf)
+        finally:
+            tr.min_size, tr.max_size = was
+    # 3. networks with one fixed input (RF-DETR, RT-DETR, SSDlite): keep the
+    #    trained shape at least; the parts look smaller until trained again
+    f = max(W / tw, H / th)
+    im, ox, oy = _padded(image, max(W, int(round(tw * f))),
+                         max(H, int(round(th * f))))
+    return _shift(net(im, conf), ox, oy, W, H)
 
 
 def object_limits(cfg, default):

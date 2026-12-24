@@ -120,6 +120,17 @@ def make_split(project, val=None, test_gen=None, seed=0):
     rnd.shuffle(gen)
     n_val = int(round(val * len(gen)))
     n_test = int(round(test_gen * len(gen)))
+    # pictures were added: the ones already used for checking keep checking,
+    # so a training that goes on from an earlier model is not checked on
+    # pictures that model has learned from
+    try:
+        with open(project.path("dataset", "split.json")) as f:
+            was = json.load(f)
+        old_val, old_tr = set(was.get("val", [])), set(was.get("train", []))
+        gen.sort(key=lambda k: 0 if k in old_val else 2 if k in old_tr
+                 else 1)
+    except (OSError, ValueError, AttributeError):
+        pass
     split = {"val": gen[:n_val], "test": gen[n_val:n_val + n_test],
              "train": gen[n_val + n_test:]}
     for i in items:

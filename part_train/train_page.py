@@ -31,9 +31,9 @@ from PyQt6.QtWidgets import (
     QTreeWidget, QTreeWidgetItem, QSpinBox, QDoubleSpinBox, QCheckBox,
     QGroupBox, QProgressBar, QTextEdit, QSplitter, QHeaderView, QScrollArea,
     QRadioButton, QButtonGroup, QTableWidget, QTableWidgetItem, QLineEdit,
-    QDialog)
+    QDialog, QFileDialog, QApplication)
 
-from . import zoo, hardware, analysis
+from . import zoo, hardware, analysis, start_from
 from . import kaggle_cloud as kc
 from .curves import ChartWidget
 from .views import ImageViewer
@@ -68,6 +68,8 @@ class TrainPage(QWidget):
         self._buf = ""
         self._t0 = None
         self.model = None
+        self.src = None               # trained model to start from, or None
+        self.base = None              # its score before the training
         self.cloud = False            # the current / last run is on Kaggle
         self.cloud_url = None
         self._stage = ""
@@ -215,6 +217,9 @@ class TrainPage(QWidget):
         if not mid:
             return
         self.model = zoo.BY_ID[mid]
+        if self.src is not None and self.src["model_id"] != mid:
+            # another model kind cannot take these weights
+            self._set_src(None)
         ok, st = zoo.status(self.model)
         self.lbl_model.setText(
             f"{self.model['name']}: {self.model['note']}  Licence: "
@@ -227,6 +232,21 @@ class TrainPage(QWidget):
     def _build_settings(self):
         w = QWidget()
         v = QVBoxLayout(w)
+        gb0 = QGroupBox("Start from")
+        g0 = QVBoxLayout(gb0)
+        self.cmb_src = QComboBox()
+        self.cmb_src.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.cmb_src.setMinimumContentsLength(20)
+        self.cmb_src.setToolTip(
+            "General: learns your parts from the beginning.  A trained "
+            "model: goes on from what it already knows - for more pictures, "
+            "a changed area or a similar part. Much faster.")
+        self.cmb_src.activated.connect(self._src_picked)
+        g0.addWidget(self.cmb_src)
+        self.lbl_src = self._hint("")
+        g0.addWidget(self.lbl_src)
+        v.addWidget(gb0)
         gb = QGroupBox("This PC")
         g = QVBoxLayout(gb)
         self.lbl_hw = self._hint("detecting…")
@@ -287,6 +307,108 @@ class TrainPage(QWidget):
         v.addWidget(self.lbl_guess)
         v.addStretch()
         return w
+
+    # -------------------------------------------------------- start from
+    def _fill_src(self):
+        """The list of trained models that can be gone on from."""
+        c = self.cmb_src
+        c.blockSignals(True)
+        c.clear()
+        c.addItem("General pretrained model (from the beginning)", None)
+        try:
+            groups = start_from.sources(self.p)
+        except OSError:
+            groups = []
+        n = 0
+        for _title, items in groups:
+            if items:
+                c.insertSeparator(c.count())
+            for s in items:
+                c.addItem(s["label"], s)
+                c.setItemData(c.count() - 1, s["label"],
+                              Qt.ItemDataRole.ToolTipRole)
+                n += 1
+        c.insertSeparator(c.count())
+        c.addItem("Open a model file…", "file")
+        c.setItemData(c.count() - 1, "A trained .pt / .pth file. Open only "
+                      "files you trust: model files can contain program "
+                      "code.", Qt.ItemDataRole.ToolTipRole)
+        i = 0
+        if self.src is not None:
+            i = next((k for k in range(c.count())
+                      if isinstance(c.itemData(k), dict) and
+                      c.itemData(k)["path"] == self.src["path"]), -1)
+            if i < 0:                             # an opened file
+                if os.path.isfile(self.src["path"]):
+                    c.insertItem(1, self.src["label"], self.src)
+                    i = 1
+                else:
+                    self.src, i = None, 0
+            else:                    # newest facts (after 'Use this model')
+                self.src = c.itemData(i)
+        c.setCurrentIndex(i)
+        c.blockSignals(False)
+        self._n_src = n
+        self._show_src()
+
+    def _show_src(self):
+        if self.src is None:
+            n = getattr(self, "_n_src", 0)
+            self.lbl_src.setText(
+                "Added pictures or changed the area? Choose your trained "
+                "model here and it goes on from there." if n else
+                "No trained model here yet. After the first training you can "
+                "go on from it.")
+            return
+        t = [f"Goes on from {zoo.BY_ID[self.src['model_id']]['name']}.",
+             start_from.parts_note(self.src, self.p.classes)]
+        rs, now = self.src.get("region_size"), self.p.data.get("region_size")
+        if rs and now and list(rs) != list(now):
+            t.append(f"It was trained with an area of {rs[0]}x{rs[1]} px; "
+                     f"now {now[0]}x{now[1]} px - the image size is set so "
+                     "the parts look as big as before.")
+        self.lbl_src.setText("  ".join(x for x in t if x))
+
+    def _set_src(self, src):
+        self.src = src
+        self._fill_src()
+
+    def _src_picked(self, i):
+        d = self.cmb_src.itemData(i)
+        if d == "file":
+            d = self._src_file()
+            if d is None:
+                self._fill_src()
+                return
+        self.src = d
+        self._fill_src()
+        if self.src is None:
+            self.auto()
+            return
+        m = zoo.BY_ID[self.src["model_id"]]       # same kind of model
+        self.model = m
+        j = self.cmb_task.findData(m["task"])
+        if j != self.cmb_task.currentIndex():
+            self.cmb_task.setCurrentIndex(j)      # fills the list
+        else:
+            self._fill_tree()
+        self.auto()
+
+    def _src_file(self):
+        fn, _ = QFileDialog.getOpenFileName(
+            self, "Trained model to start from", "",
+            "Trained models (*.pt *.pth)")
+        if not fn:
+            return None
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            return start_from.identify(fn, self.model)
+        except ValueError as e:
+            err = str(e)
+        finally:
+            QApplication.restoreOverrideCursor()
+        self._say(self, "warn", "This file cannot be used", err)
+        return None
 
     # ------------------------------------------------------------ Kaggle
     def _build_kaggle(self):
@@ -510,6 +632,18 @@ class TrainPage(QWidget):
         st = hardware.auto_settings(hw, self.model, self._n_train(),
                                     self.p.data.get("region_size"))
         why = st.pop("why")
+        if self.src is not None:          # it knows a lot already
+            ep = max(20, st["epochs"] // 2)
+            st["minutes_guess"] *= ep / max(1, st["epochs"])
+            st["epochs"], st["patience"] = ep, max(10, ep // 4)
+            why["epochs"] = ("going on from a trained model needs fewer "
+                             "epochs")
+            size = start_from.image_size(
+                self.src, self.p, int(self.model.get("stride", 32)))
+            if size and not self.model.get("fixed_imgsz"):
+                st["imgsz"] = size
+                why["imgsz"] = ("shows the parts as big as the start model "
+                                "knows them")
         i = self.cmb_dev.findData(st["device"])
         self.cmb_dev.setCurrentIndex(max(0, i))
         self.sp_epochs.setValue(st["epochs"])
@@ -601,7 +735,8 @@ class TrainPage(QWidget):
         self.btn_kill.setEnabled(run)
         for wdg in (self.tree, self.cmb_task, self.cmb_dev, self.sp_epochs,
                     self.sp_batch, self.sp_imgsz, self.sp_pat,
-                    self.sp_workers, self.sp_lr, self.chk_amp):
+                    self.sp_workers, self.sp_lr, self.chk_amp,
+                    self.cmb_src):
             wdg.setEnabled(not run)
         if self.model is not None and self.model.get("fixed_imgsz"):
             self.sp_imgsz.setEnabled(False)
@@ -614,6 +749,8 @@ class TrainPage(QWidget):
         self.log.append(f'<span style="color:{col}">{text}</span>')
 
     def start(self):
+        if self.src is not None:       # an old result may be shown now
+            self.model = zoo.BY_ID[self.src["model_id"]]
         if self.model is None:
             self._say(self, "warn", "Choose a model first")
             return
@@ -657,6 +794,15 @@ class TrainPage(QWidget):
                "run_dir": self.run_dir}
         if kg:
             job["kaggle"] = kg
+        if self.src is not None:
+            try:
+                job["start"] = start_from.take_copy(self.src, self.run_dir)
+            except OSError as e:
+                shutil.rmtree(self.run_dir, ignore_errors=True)
+                self._say(self, "error", "The model to start from cannot be "
+                          "read", str(e))
+                self._set_src(None)
+                return
         self._launch(job, cloud)
 
     def _launch(self, job, cloud):
@@ -664,6 +810,11 @@ class TrainPage(QWidget):
         with open(jp, "w") as f:
             json.dump(job, f, indent=2)
         self.history, self.events, self.test, self.final = [], [], None, None
+        self.base, self._job = None, job
+        self._run_area = {
+            "region_size": self.p.data.get("region_size"),
+            "part_scale": self.p.data.get("part_scale", 1.0),
+            "classes": list(self.p.classes)}
         self.raw_tail, self._buf = [], ""
         self.cloud, self.cloud_url, self._stage = cloud, None, ""
         self.btn_kopen.setVisible(False)
@@ -774,6 +925,13 @@ class TrainPage(QWidget):
             self._n_test = e.get("n", 0)
             self._log(f"Real test shots ({e.get('n', 0)}): found "
                       f"{analysis._pct(self.test.get('mAP50'))}")
+        elif ev == "base":
+            self.base = {k: e.get(k) for k in ("part", "n", "metrics")}
+            self._log("The start model before this training, on "
+                      + (f"the {e.get('n')} real test shots"
+                         if e.get("part") == "test" else
+                         "the validation pictures") + ": found "
+                      f"{analysis._pct(e['metrics'].get('mAP50'))}")
         elif ev == "stage":
             self._stage = e.get("text", "")
             self._log(self._stage)
@@ -878,6 +1036,9 @@ class TrainPage(QWidget):
         if not self.run_dir:
             return
         info = {"model_id": self.model["id"], "settings": self.settings(),
+                **getattr(self, "_run_area", {}), "base": self.base,
+                "start": ((getattr(self, "_job", None) or {}).get("start")
+                          or {}).get("label"),
                 "history": self.history, "test": self.test,
                 "n_test": getattr(self, "_n_test", 0), "final": self.final,
                 "done": done, "killed": killed, "state": self.state,
@@ -888,6 +1049,7 @@ class TrainPage(QWidget):
         with open(os.path.join(self.run_dir, "output.log"), "w") as f:
             f.write("\n".join(self.raw_tail))
         self._fill_runs()
+        self._fill_src()
 
     def _show_full_log(self):
         from PyQt6.QtWidgets import QDialog
@@ -977,6 +1139,15 @@ class TrainPage(QWidget):
                                    if e["ev"] == "done")),
                                planned=self.sp_epochs.value(), task=task,
                                n_test=getattr(self, "_n_test", 0))
+        final = self.final or (self.history[-1].get("metrics")
+                               if self.history else None)
+        b = self.base or {}
+        real = b.get("part") == "test"
+        vd = start_from.verdict(b.get("metrics"),
+                                self.test if real else final, b.get("n"),
+                                real)
+        if vd:
+            fb.insert(0, vd)
         for level, title, text in fb:
             lab = QLabel(f'<b style="color:{LEVEL_COL[level]}">'
                          f'{LEVEL_ICON[level]}  {title}</b><br>'
@@ -986,8 +1157,6 @@ class TrainPage(QWidget):
             lab.setStyleSheet("padding: 4px;")
             self.fb_box.addWidget(lab)
         self.fb_box.addStretch()
-        final = self.final or (self.history[-1].get("metrics")
-                               if self.history else None)
         rows = analysis.summary_rows(final, self.test, task)
         self.tbl.setRowCount(len(rows))
         for r, (lab, a, b) in enumerate(rows):
@@ -1030,6 +1199,15 @@ class TrainPage(QWidget):
                 return p
         return None
 
+    def _run_info(self):
+        """run.json of the training shown now (it may be an old one, made
+        with another area size, image size or other part names)."""
+        try:
+            with open(os.path.join(self.run_dir, "run.json")) as f:
+                return json.load(f)
+        except (OSError, ValueError, TypeError):
+            return {}
+
     def _use(self):
         best = self._best_weights()
         if best is None or self.model is None:
@@ -1046,18 +1224,27 @@ class TrainPage(QWidget):
                                if self.history else None)
         info = {"model_id": self.model["id"], "family": self.model["family"],
                 "task": self.model["task"], "backend": self.model["backend"],
-                "name": self.model["name"], "classes": list(self.p.classes),
-                "imgsz": self.settings()["imgsz"] if not self.model.get(
+                "name": self.model["name"], "classes":
+                (list(self.p.classes) if len(self.p.classes) == len(
+                    self._run_info().get("classes") or self.p.classes)
+                 else self._run_info()["classes"]),
+                "imgsz": (self._run_info().get("settings")
+                          or self.settings())["imgsz"] if not self.model.get(
                     "fixed_imgsz") else self.model["fixed_imgsz"],
                 "weights": "best" + ext, "val": final, "test": self.test,
                 "run_dir": self.run_dir, "region_size":
-                self.p.data.get("region_size"),
+                self._run_info().get("region_size")
+                or self.p.data.get("region_size"),
+                "part_scale": self._run_info().get("part_scale", 1.0),
+                "zoom": float(self.p.data.get("part_scale", 1.0))
+                / float(self._run_info().get("part_scale") or 1.0),
                 "trained": datetime.datetime.now().isoformat(
                     timespec="seconds")}
         with open(os.path.join(d, "model.json"), "w") as f:
             json.dump(info, f, indent=2, default=float)
         self.lbl_used.setText(f"In use: {self.model['name']} from "
                               f"{os.path.basename(self.run_dir)}")
+        self._fill_src()
         self._say(self, "info", "Model in use",
                   "This area now uses the trained model - Test Detect in "
                   "the scene works now.\n\nOptional next step 8 'Deploy': "
@@ -1108,6 +1295,7 @@ class TrainPage(QWidget):
         self.model = zoo.BY_ID.get(d.get("model_id"), self.model)
         self.history = d.get("history") or []
         self.test, self.final = d.get("test"), d.get("final")
+        self.base = d.get("base")
         self._n_test = d.get("n_test", 0)
         self.events = [{"ev": "done", **(d.get("done") or {})}]
         self._charts()
@@ -1115,6 +1303,7 @@ class TrainPage(QWidget):
 
     # ============================================================ enter
     def enter(self):
+        self._fill_src()
         if self.hw is None:
             self.detect()
         else:
