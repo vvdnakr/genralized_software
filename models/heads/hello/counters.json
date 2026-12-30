@@ -1,0 +1,21 @@
+{
+  "cycle": {
+    "ok": 11,
+    "ng": 3
+  },
+  "scenes": {
+    "hel": {
+      "ok": 11,
+      "ng": 3
+    }
+  },
+  "areas": {
+    "hel/card": {
+      "ok": 11,
+      "ng": 3
+    }
+  },
+  "recheck": {
+    "still_ng": 3
+  }
+}

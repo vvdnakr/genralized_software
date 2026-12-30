@@ -1,0 +1,9 @@
+Type this at the station (Master -> Remote access):
+  Server address           https://172.17.168.121:8444
+  Server key               xrjNeoD_02xBM3ZnZnJbNv4kB17c0yQrULl9fba6Y8E
+  Certificate fingerprint  A0:E1:67:72:6E:2F:63:B5:AC:CA:9F:29:E1:A7:3E:F6:11:6E:37:A3:75:E9:97:46:D3:1A:7E:3C:7B:38:5C:2B
+
+In your browser open the same address. It warns once about the certificate, because this server made it itself. Compare the SHA-256 fingerprint there before you go on.
+
+Vision relay on 0.0.0.0:8444 (https)
+station 'test_station' connected

@@ -1,0 +1,18 @@
+{
+  "kind": "efficientad",
+  "level": 1,
+  "cfg": {
+    "size": "small",
+    "img": 256,
+    "steps": 3000
+  },
+  "threshold": 1.24558026974379,
+  "params": {
+    "place": true,
+    "conv3": false,
+    "steps": 0,
+    "img": 0,
+    "max_hours": 10.5,
+    "extra_dir": ""
+  }
+}

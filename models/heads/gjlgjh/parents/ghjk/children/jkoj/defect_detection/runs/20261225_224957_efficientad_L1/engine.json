@@ -1,0 +1,27 @@
+{
+  "kind": "efficientad",
+  "level": 1,
+  "cfg": {
+    "size": "small",
+    "img": 256,
+    "steps": 3000,
+    "batch": 1,
+    "lr": 0.0001,
+    "patience": 0,
+    "amp": true
+  },
+  "threshold": 1.2365255619913453,
+  "params": {
+    "size": "small",
+    "img": 256,
+    "steps": 3000,
+    "batch": 1,
+    "lr": 0.0001,
+    "patience": 0,
+    "amp": true,
+    "place": true,
+    "conv3": false,
+    "max_hours": 10.5,
+    "extra_dir": ""
+  }
+}

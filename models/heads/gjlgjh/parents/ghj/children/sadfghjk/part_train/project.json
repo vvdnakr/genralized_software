@@ -1,0 +1,198 @@
+{
+  "version": 1,
+  "created": "2026-12-25 11:18:56",
+  "classes": [
+    "windo"
+  ],
+  "shots": [
+    {
+      "id": "shot_0001",
+      "file": "shots/shot_0001.png",
+      "role": "source",
+      "objects": [
+        {
+          "cls": 0,
+          "mask": "masks/shot_0001_o0.png",
+          "bbox": [
+            75,
+            48,
+            36,
+            54
+          ]
+        },
+        {
+          "cls": 0,
+          "mask": "masks/shot_0001_o1.png",
+          "bbox": [
+            60,
+            58,
+            126,
+            80
+          ]
+        }
+      ],
+      "time": "2026-12-25 11:19:09"
+    },
+    {
+      "id": "shot_0002",
+      "file": "shots/shot_0002.png",
+      "role": "source",
+      "objects": [
+        {
+          "cls": 0,
+          "mask": "masks/shot_0002_o0.png",
+          "bbox": [
+            63,
+            56,
+            123,
+            79
+          ]
+        }
+      ],
+      "time": "2026-12-25 11:19:11"
+    },
+    {
+      "id": "shot_0003",
+      "file": "shots/shot_0003.png",
+      "role": "source",
+      "objects": [
+        {
+          "cls": 0,
+          "mask": "masks/shot_0003_o0.png",
+          "bbox": [
+            41,
+            44,
+            187,
+            97
+          ]
+        }
+      ],
+      "time": "2026-12-25 11:19:12"
+    },
+    {
+      "id": "shot_0004",
+      "file": "shots/shot_0004.png",
+      "role": "source",
+      "objects": [
+        {
+          "cls": 0,
+          "mask": "masks/shot_0004_o0.png",
+          "bbox": [
+            27,
+            42,
+            166,
+            99
+          ]
+        }
+      ],
+      "time": "2026-12-25 11:19:12"
+    },
+    {
+      "id": "shot_0005",
+      "file": "shots/shot_0005.png",
+      "role": "source",
+      "objects": [],
+      "time": "2026-12-25 11:19:13"
+    },
+    {
+      "id": "shot_0006",
+      "file": "shots/shot_0006.png",
+      "role": "source",
+      "objects": [],
+      "time": "2026-12-25 11:19:49"
+    },
+    {
+      "id": "shot_0007",
+      "file": "shots/shot_0007.png",
+      "role": "source",
+      "objects": [],
+      "time": "2026-12-25 11:19:52"
+    },
+    {
+      "id": "shot_0008",
+      "file": "shots/shot_0008.png",
+      "role": "source",
+      "objects": [],
+      "time": "2026-12-25 11:19:52"
+    },
+    {
+      "id": "shot_0009",
+      "file": "shots/shot_0009.png",
+      "role": "source",
+      "objects": [],
+      "time": "2026-12-25 11:19:53"
+    },
+    {
+      "id": "shot_0010",
+      "file": "shots/shot_0010.png",
+      "role": "source",
+      "objects": [],
+      "time": "2026-12-25 11:19:54"
+    }
+  ],
+  "backgrounds": [],
+  "use_backgrounds": false,
+  "gen": {
+    "count": 300,
+    "layout": "fixed",
+    "jitter": 0.01,
+    "seed": 0,
+    "max_objects": 0,
+    "rotate": 3.0,
+    "scale": 0.03,
+    "flip_h": false,
+    "flip_v": false,
+    "overlap": 0.0,
+    "negatives": 0.06,
+    "shadow": 0.5,
+    "light": 0.25,
+    "keep_real": true,
+    "count_min": 0,
+    "count_max": 0,
+    "view_angle": 0.0,
+    "part_var": 0.25,
+    "hue_shift": 0.0,
+    "min_visible": 0.3,
+    "place_spread": 1.0,
+    "place_anywhere": 0.0,
+    "edge_cut": 0.0,
+    "clutter": 0.0,
+    "clutter_max": 3,
+    "clutter_size_min": 0.4,
+    "clutter_size_max": 1.2,
+    "occl_chance": 0.0,
+    "dust": 0.0,
+    "fibers": 0.0,
+    "shadow_strength": 0.25,
+    "shadow_soft": 0.04,
+    "shadow_dist": 0.03,
+    "shadow_dir": -1,
+    "bg_var": 0.25,
+    "bg_move": 0.0,
+    "bg_flip_h": false,
+    "bg_flip_v": false,
+    "scratches": 0.0,
+    "smudges": 0.0,
+    "light_grad": 0.2,
+    "spot": 0.0,
+    "spot_strength": 0.35,
+    "spot_size": 0.15,
+    "glare": 0.0,
+    "shade_band": 0.0
+  },
+  "split": {
+    "val": 0.15,
+    "test_from_generated": 0.0
+  },
+  "region_size": [
+    253,
+    197
+  ],
+  "region_rect": [
+    254,
+    134,
+    253,
+    197
+  ],
+  "distractors": []
+}

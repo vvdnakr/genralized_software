@@ -1,0 +1,42 @@
+{
+  "cycle": {
+    "ok": 0,
+    "ng": 2
+  },
+  "scenes": {
+    "sdfdgfh": {
+      "ok": 0,
+      "ng": 3
+    },
+    "ghj": {
+      "ok": 0,
+      "ng": 3
+    },
+    "jkl": {
+      "ok": 72,
+      "ng": 29
+    }
+  },
+  "areas": {
+    "sdfdgfh/sdfghjkl": {
+      "ok": 0,
+      "ng": 3
+    },
+    "ghj/ert": {
+      "ok": 0,
+      "ng": 3
+    },
+    "jkl/point": {
+      "ok": 82,
+      "ng": 19
+    },
+    "jkl/panel": {
+      "ok": 70,
+      "ng": 28
+    }
+  },
+  "recheck": {
+    "still_ng": 35,
+    "saved": 2
+  }
+}

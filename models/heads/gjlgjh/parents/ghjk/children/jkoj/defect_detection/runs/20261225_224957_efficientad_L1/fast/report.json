@@ -1,0 +1,113 @@
+{
+  "made": "2026-12-25 23:46",
+  "allowed": 10.0,
+  "limit": 1.6816747643082297,
+  "env": "No NVIDIA GPU\nonnxruntime: Azure, CPU\nOpenVINO: CPU",
+  "results": {
+    "pt": {
+      "id": "pt",
+      "name": "Original (PyTorch)",
+      "prec": "FP32",
+      "size_mb": 32.251182,
+      "change": 0.0,
+      "flips": 0,
+      "false_ng": 0,
+      "n_ok": 11,
+      "missed": 0,
+      "n_ng": 0,
+      "state": "ok",
+      "ms": 1072.7,
+      "device": "cpu",
+      "speedup": 1.0,
+      "verdict": "ok"
+    },
+    "onnx": {
+      "id": "onnx",
+      "name": "ONNX FP32",
+      "prec": "FP32",
+      "runtime": {
+        "path": "model.onnx",
+        "engine": "ort"
+      },
+      "size_mb": 32.257248,
+      "change": 0.0,
+      "flips": 0,
+      "false_ng": 0,
+      "n_ok": 11,
+      "missed": 0,
+      "n_ng": 0,
+      "state": "ok",
+      "ms": 633.8,
+      "device": "cpu",
+      "speedup": 1.69,
+      "verdict": "ok"
+    },
+    "onnx_int8": {
+      "id": "onnx_int8",
+      "name": "ONNX INT8",
+      "prec": "INT8",
+      "runtime": {
+        "path": "fast/onnx_int8/model.onnx",
+        "engine": "ort",
+        "prefer": "cpu",
+        "scale": 1.1631841413902768
+      },
+      "size_mb": 8.180773,
+      "change": 2.9,
+      "flips": 0,
+      "false_ng": 0,
+      "n_ok": 11,
+      "missed": 0,
+      "n_ng": 0,
+      "state": "ok",
+      "ms": 301.5,
+      "device": "cpu",
+      "speedup": 3.56,
+      "verdict": "ok"
+    },
+    "ov": {
+      "id": "ov",
+      "name": "OpenVINO FP32",
+      "prec": "FP32",
+      "runtime": {
+        "path": "fast/ov/model.xml",
+        "engine": "ov"
+      },
+      "size_mb": 32.324863,
+      "change": 0.0,
+      "flips": 0,
+      "false_ng": 0,
+      "n_ok": 11,
+      "missed": 0,
+      "n_ng": 0,
+      "state": "ok",
+      "ms": 698.9,
+      "device": "cpu",
+      "speedup": 1.53,
+      "verdict": "ok"
+    },
+    "ov_int8": {
+      "id": "ov_int8",
+      "name": "OpenVINO INT8",
+      "prec": "INT8",
+      "runtime": {
+        "path": "fast/ov_int8/model.xml",
+        "engine": "ov",
+        "scale": 1.2971431835893594
+      },
+      "size_mb": 8.259014,
+      "change": 4.3,
+      "flips": 0,
+      "false_ng": 0,
+      "n_ok": 11,
+      "missed": 0,
+      "n_ng": 0,
+      "state": "ok",
+      "ms": 194.0,
+      "device": "cpu",
+      "speedup": 5.53,
+      "verdict": "ok"
+    }
+  },
+  "best": "ov_int8"
+}

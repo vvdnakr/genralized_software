@@ -1,0 +1,39 @@
+{
+  "enabled": true,
+  "url": "https://vision-relay.onrender.com",
+  "relay_key": "MCgV5ioTSCA9CfVVFRPo0qPuS4lZ0K0d4ZQ7Kq07_L0",
+  "station_id": "test_station",
+  "salt": "94ed4d405265fd550e99a99b9bbe0dd9",
+  "key": "f3366206362dbd36a7c8e9c1070a986716ee0f7c70075aec80fd04a0ec0068d6",
+  "ask_here": false,
+  "pin": "",
+  "server": "Cloud server",
+  "servers": [
+    {
+      "name": "Cloud server",
+      "url": "https://vision-relay.onrender.com",
+      "relay_key": "MCgV5ioTSCA9CfVVFRPo0qPuS4lZ0K0d4ZQ7Kq07_L0",
+      "pin": ""
+    },
+    {
+      "name": "Local server",
+      "url": "https://172.17.168.121:8443",
+      "relay_key": "yo3nEirzSjtwXhjmpDhfC8LaQ7wLPaGKE54w-HulDwA",
+      "pin": "2D:A6:58:27:9F:3C:37:AC:06:FB:79:9F:6A:C6:31:9F:EA:EA:8E:5C:B8:49:CD:62:DE:7E:93:E6:BB:97:F4:E8"
+    },
+    {
+      "name": "local",
+      "url": "",
+      "relay_key": "",
+      "pin": ""
+    }
+  ],
+  "mode": "local",
+  "local_port": 8444,
+  "span": [
+    12,
+    "days"
+  ],
+  "until": 1799225138.2010334,
+  "asked": true
+}

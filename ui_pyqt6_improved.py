@@ -56,6 +56,14 @@ except ImportError:     # vision_detect.py not patched yet
     def pt_available():
         return False, ("Part Train is not set up: run  python "
                        "apply_part_train_patch.py  next to the program.")
+try:                    # Colour blob (color_blob/ + apply_color_blob_patch.py)
+    from vision_detect import METHOD_CB, cb_available
+except ImportError:     # vision_detect.py not patched yet
+    METHOD_CB = "color_blob"
+
+    def cb_available():
+        return False, ("Colour blob is not set up: run  python "
+                       "apply_color_blob_patch.py  next to the program.")
 import ng_recovery as ngr       # NG recheck + Master/Template addition
 METHOD_OCR = "ocr"              # OCR: text reading areas
 try:                            # OCR (ocr_area.py, ocr_engine.py ...)
@@ -77,6 +85,15 @@ except Exception as _cls_e:       # noqa: BLE001
     classify_area = classify_ui = None
     CLS_AVAILABLE = False
     CLS_WHY = f"Classification not available: {_cls_e}"
+METHOD_DD = "defect_detection"  # DD: learns good parts, finds defects
+try:                            # DD (defect_area.py, defect_detection/)
+    import defect_area
+    DD_AVAILABLE, DD_WHY = defect_area.available()
+    run_areas = defect_area.wrap_run_areas(run_areas, object_center)
+    detect_area = defect_area.wrap_detect_area(detect_area)
+except Exception as _dd_e:       # noqa: BLE001  # DD
+    defect_area = None
+    DD_AVAILABLE, DD_WHY = False, f"Defect detection not available: {_dd_e}"
 from two_point import (
     ParentModelManager,
     detect_multi_scale_templates,
@@ -2423,7 +2440,10 @@ def draw_pin_overlay(img, pins, off_x, off_y, dist_thr):
             cv2.circle(img, (cx, cy), 4, col, -1)
             if p["dist"] is not None and p["dist"] >= 1.0:
                 cv2.line(img, (mx, my), (cx, cy), col, 2, cv2.LINE_AA)
-                cv2.putText(img, f"{p['dist']:.0f}px", (cx + 6, cy - 6),
+                txt = f"{p['dist']:.0f}px"
+                if not p["in_range"] and p.get("dx") is not None:
+                    txt += f" (x{p['dx']:+.0f} y{p['dy']:+.0f})"
+                cv2.putText(img, txt, (cx + 6, cy - 6),
                             cv2.FONT_HERSHEY_SIMPLEX, 0.5, col, 1, cv2.LINE_AA)
         else:
             cv2.circle(img, (mx, my), 12, (60, 60, 255), 2)
@@ -3717,6 +3737,11 @@ class App(QMainWindow):
             QTimer.singleShot(800, self._engage_kiosk)
 
         self.show_home()
+        try:                             # Remote access (remote_access_ui.py)
+            import remote_access_ui
+            remote_access_ui.install(self, MODELS_BASE)
+        except Exception as _rem_e:      # noqa: BLE001
+            print("Remote access is not available:", _rem_e)
 
     # -- window always matches the screen it opens on ------------------------
     def _fit_window_to_screen(self):
@@ -6920,7 +6945,7 @@ class HeadScreen(BaseScreen):
                 if pins.get("total"):
                     desc = (f"{pins.get('in_range', 0)}/{pins['total']} pins "
                             f"in range, max deviation "
-                            f"{pins.get('max_dist', 0):.0f}px")
+                            f"{pins.get('max_dist', 0) / (r.get('image_scale') or 1.0):.0f}px")
                 is_qr = str(child_name).startswith("QR:")
                 if is_qr:
                     desc = f"QR read failed: {r.get('reason', '')}"
@@ -7815,7 +7840,7 @@ class HeadScreen(BaseScreen):
                 if d["config"].get("method") in (METHOD_AI, METHOD_AIP,
                                                  "part_train", "color_blob",
                                                  METHOD_OCR,  # OCR
-                                                 METHOD_CLS):  # CLS
+                                                 METHOD_CLS, METHOD_DD):  # CLS, DD
                     jobs.append((d, f"{self.head}/{p}/{cname}",
                                  os.path.dirname(cm._paths(cname)["config"])))
         if not jobs:
@@ -7839,6 +7864,9 @@ class HeadScreen(BaseScreen):
                 if not self._alive:
                     return
                 try:
+                    if d["config"].get("method") == METHOD_DD:  # DD
+                        n += bool(defect_area and defect_area.warm(d, adir))
+                        continue
                     if d["config"].get("method") == METHOD_OCR:  # OCR
                         n += bool(ocr_area and ocr_area.warm(d))
                         continue
@@ -8398,7 +8426,6 @@ class HeadScreen(BaseScreen):
                               area_dir=lambda n, m=cmgr: os.path.dirname(
                                   m._paths(n)["config"]))
             t_det = time.time() - t_det
-            judged = self._cr_judge(parent_name, found, logs)
             logs.append(f"[{parent_name}] time: detection "
                         f"{1000 * t_det:.0f} ms"
                         + (f", reading the areas {1000 * t_load:.0f} ms"
@@ -8422,6 +8449,14 @@ class HeadScreen(BaseScreen):
                         + ("   out: " + ", ".join(
                             f"{a}#{k} {e:.0f}px" for a, k, e in sm["out"])
                            if sm["out"] else ""))
+            if not srel["enabled"]:
+                # one object "against each other" and no check between
+                # areas: nothing to compare with -> its master place counts
+                for r in found.values():
+                    if r.get("alone") and not r["alone"][0]:
+                        r["ok"], r["pins"], r["summ"] = r["alone"]
+            # after the check between areas, so a rule cannot cancel its NG
+            judged = self._cr_judge(parent_name, found, logs)
             for child_name, r in found.items():
                 if child_filter is not None and child_name not in child_filter:
                     continue                 # a parent run only to locate
@@ -8440,7 +8475,7 @@ class HeadScreen(BaseScreen):
                                  "scene_rel": r.get("scene_rel"),
                                  "master_n": r.get("master_n"),
                                  "detected": len(r.get("matches") or [])}}
-                    if r.get("method") in (METHOD_OCR, METHOD_CLS):  # no pins
+                    if r.get("method") in (METHOD_OCR, METHOD_CLS, METHOD_DD):  # no pins
                         geo[(parent_name, child_name)]["diag"] = None
                 tag = {METHOD_AI: " [AI]", METHOD_AIP: " [AI trained]"}.get(
                     r.get("method"), "")
@@ -8449,6 +8484,11 @@ class HeadScreen(BaseScreen):
                     if r["cls"]["why"]:
                         logs.append(f" {child_name:<12} CLASS NG: "
                                     + "; ".join(r["cls"]["why"]))
+                if r.get("dd"):                   # DD: score in the log
+                    tag += "  " + defect_area.short_text(r["dd"])
+                    if r["dd"]["why"]:
+                        logs.append(f" {child_name:<12} DEFECT NG: "
+                                    + "; ".join(r["dd"]["why"]))
                 if r.get("ocr"):                  # OCR: text in the log
                     tag += "  " + ocr_area.short_text(r["ocr"])
                     if r["ocr"]["why"]:
@@ -8504,6 +8544,11 @@ class HeadScreen(BaseScreen):
                     if not r["cls"]["ok"]:
                         results[parent_name][child_name]["reason"] = \
                             "; ".join(r["cls"]["why"])
+                if r.get("dd"):                   # DD
+                    results[parent_name][child_name]["dd"] = dict(r["dd"])
+                    if not r["dd"]["ok"]:
+                        results[parent_name][child_name]["reason"] = \
+                            "; ".join(r["dd"]["why"])
                 if r.get("ocr"):                  # OCR: text + client message
                     results[parent_name][child_name]["ocr"] = dict(r["ocr"])
                     if not r["ocr"]["ok"]:
@@ -8531,6 +8576,9 @@ class HeadScreen(BaseScreen):
                                f"{summ['rel']['max_dist']:.1f}px")
                 else:
                     lim_txt = f"limit {area_thr:g}px"
+                if sc != 1.0 and summ["total"]:
+                    lim_txt += (f"; worst {summ['max_dist'] * k:.0f} "
+                                "camera px")
                 if r.get("scene_rel"):
                     where = f"   NG between areas:{r['scene_rel']}"
                 if summ["total"]:
@@ -8558,7 +8606,7 @@ class HeadScreen(BaseScreen):
                 else:
                     logs.append(f" {child_name:<12} "
                                 f"{'OK ' if ok else 'NG '}"
-                                + ("" if r.get("ocr") or r.get("cls") else
+                                + ("" if r.get("ocr") or r.get("cls") or r.get("dd") else
                                    f" {len(matches)} found "
                                    "(no master pins)")
                                 + f"{tag}{where}")
@@ -8584,8 +8632,13 @@ class HeadScreen(BaseScreen):
                         mw = min(mk.shape[1], frame_w - X0)
                         proc[Y0:Y0 + mh, X0:X0 + mw] = mk[:mh, :mw]
                 if summ["total"]:
-                    shift_txt = (f"  d({summ['mean_dx']:+.0f},"
-                                 f"{summ['mean_dy']:+.0f})px")
+                    # the worst object, in camera pixels
+                    w_ = max([p["dist"] for p in pins
+                              if p["dist"] is not None] or [0.0])
+                    shift_txt = f"  max {w_ * k:.0f}px"
+                    if r.get("scene_rel_px"):
+                        shift_txt += (f"  to other areas "
+                                      f"{r['scene_rel_px'] * k:.0f}px")
                     count_txt = f"{summ['in_range']}/{summ['total']}"
                 else:
                     shift_txt = ""
@@ -8597,6 +8650,8 @@ class HeadScreen(BaseScreen):
                      classify_area.box_label(child_name,
                                              dict(r["cls"], ok=ok))
                      if r.get("cls") else              # CLS
+                     defect_area.box_label(child_name, dict(r["dd"], ok=ok))
+                     if r.get("dd") else               # DD
                      f"{child_name} {'OK' if ok else 'NG'} "
                      f"{count_txt}{shift_txt}", ok))
                 sp["boxes"].append(child_boxes[-1])
@@ -8604,12 +8659,18 @@ class HeadScreen(BaseScreen):
                     # show where each object should be NOW: its master
                     # place moved by the shift of the whole group
                     sx, sy = summ["shift"]
-                    pins = [dict(p, master=(p["master"][0] + sx,
-                                            p["master"][1] + sy))
+                    pins = [dict(p, master=p.get("expect") or
+                                 (p["master"][0] + sx, p["master"][1] + sy))
                             for p in pins]
                 if sc != 1.0:               # pin positions -> camera picture
                     pins = [dict(p, master=(p["master"][0] * k,
                                             p["master"][1] * k),
+                                 dist=(None if p["dist"] is None
+                                       else p["dist"] * k),
+                                 dx=(None if p.get("dx") is None
+                                     else p["dx"] * k),
+                                 dy=(None if p.get("dy") is None
+                                     else p["dy"] * k),
                                  current=(None if p["current"] is None else
                                           (p["current"][0] * k,
                                            p["current"][1] * k)))
@@ -9813,7 +9874,7 @@ class NgRecoveryFlow:
             return None
         cfg = data["config"]
         method = cfg.get("method", METHOD_NORMAL)
-        if method in (METHOD_OCR, METHOD_CLS):  # no master / template here
+        if method in (METHOD_OCR, METHOD_CLS, METHOD_DD):  # no master / template here
             return None
         actions, why_not = ngr.recovery_actions(cfg, p["dir"]), ""
         if method == METHOD_AIP and not aip_available()[0]:
@@ -9842,11 +9903,16 @@ class NgRecoveryFlow:
             info = self._area(scene, area)
             if info is None:
                 info = {"scene": scene, "area": area, "technique":
+                        "Defect detection" if res.get("dd") else  # DD
                         "Classification" if res.get("cls") else  # CLS
                         "Text (OCR)" if res.get("ocr") else  # OCR
                         "QR check" if str(area).startswith("QR:")
                         else "-", "actions": [],
-                        "why_not": ("Add a master or change the threshold "
+                        "why_not": ("Really a good part? Then open Defect "
+                                    "detection of the area: Recent NG -> "
+                                    "'This is OK', train again"
+                                    if res.get("dd") else         # DD
+                                    "Add a master or change the threshold "
                                     "in the scene (Classification)"
                                     if res.get("cls") else        # CLS
                                     "Change the OCR settings of the "
@@ -12946,9 +13012,18 @@ class BuildParentScreen(BaseScreen):
         self.cmb_method.addItem("AI detection", METHOD_AI)
         self.cmb_method.addItem("AI image processing (trained)", METHOD_AIP)
         self.cmb_method.addItem("Part train (deep learning)", METHOD_PT)
+        self.cmb_method.addItem("Colour blob (area)", METHOD_CB)
         self.cmb_method.addItem("Text reading (OCR)", METHOD_OCR)  # OCR
         self.cmb_method.addItem("Classification (compare with master)",
                                 METHOD_CLS)                         # CLS
+        self.cmb_method.addItem(defect_area.LABEL if defect_area else
+                                "Defect detection", METHOD_DD)      # DD
+        self.cmb_method.setItemData(
+            self.cmb_method.count() - 1,
+            "Learns the look of GOOD parts only and marks everything that "
+            "looks different (FeatCAE, PatchCore, EfficientAD). For parts "
+            "that are almost fixed under the camera.",
+            Qt.ItemDataRole.ToolTipRole)
         self.cmb_method.setToolTip(
             "Normal: fast, the object must look like the template and not "
             "be turned.\nAI: also finds the object when it is turned, "
@@ -12957,7 +13032,10 @@ class BuildParentScreen(BaseScreen):
             "MASTER, the template is the object; it trains by itself each "
             "time a master or a template is added.\nPart train: teach the "
             "part with 10+ shots; realistic training pictures are made from "
-            "them and a detection / segmentation model is trained.")
+            "them and a detection / segmentation model is trained."
+            "\nColour blob: glue / sealant / paint found by its "
+            "colour, taught with 4-6 marked shots; the area of every "
+            "blob is checked.")
         self.cmb_method.currentIndexChanged.connect(self._method_changed)
         s2.addWidget(self.cmb_method)
         clay2.addWidget(sec2)
@@ -13114,6 +13192,20 @@ class BuildParentScreen(BaseScreen):
         s3.addWidget(self.lbl_pt, r0 + 7, 0, 1, 2)
         for wdg in (self.btn_pt_open, self.lbl_pt):
             self._tune_rows.append((wdg, wdg, METHOD_PT))
+        # Colour blob: shots -> marks -> colour model -> area rules
+        self.btn_cb_open = styled_btn(sec3, "Open Colour Blob",
+                                      self.open_color_blob,
+                                      color="#0ea5a4")
+        self.btn_cb_open.setToolTip(
+            "Shots of the area, mark the blobs, train, area limits, "
+            "test - all in one window.")
+        self.lbl_cb = QLabel("")
+        self.lbl_cb.setWordWrap(True)
+        self.lbl_cb.setStyleSheet("color: #c8c8d0; font-size: 8pt;")
+        s3.addWidget(self.btn_cb_open, r0 + 11, 0, 1, 2)
+        s3.addWidget(self.lbl_cb, r0 + 12, 0, 1, 2)
+        for wdg in (self.btn_cb_open, self.lbl_cb):
+            self._tune_rows.append((wdg, wdg, METHOD_CB))
         # Part Train: lowest score per object (each object its own value)
         l_ps = QLabel("Score, all objects")
         l_ps.setStyleSheet("color: #c8c8d0; font-size: 9pt;")
@@ -13202,6 +13294,16 @@ class BuildParentScreen(BaseScreen):
         s3.addWidget(self.lbl_cls, r0 + 18, 0, 1, 2)
         for wdg in (self.btn_cls, self.lbl_cls):
             self._tune_rows.append((wdg, wdg, METHOD_CLS))
+        # DD: pictures of good parts -> train -> limit -> test
+        self.btn_dd = styled_btn(sec3, "Open Defect detection",
+                                 self.open_defect, color="#e11d48")
+        self.lbl_dd = QLabel("")
+        self.lbl_dd.setWordWrap(True)
+        self.lbl_dd.setStyleSheet("color: #c8c8d0; font-size: 8pt;")
+        s3.addWidget(self.btn_dd, r0 + 19, 0, 1, 2)
+        s3.addWidget(self.lbl_dd, r0 + 20, 0, 1, 2)
+        for wdg in (self.btn_dd, self.lbl_dd):
+            self._tune_rows.append((wdg, wdg, METHOD_DD))
         self._cls_cfg = classify_area.area_defaults() if classify_area \
             else {}
         self._cls_masters = []
@@ -13340,9 +13442,10 @@ class BuildParentScreen(BaseScreen):
 
     def _method_changed(self):
         m = self._method()
-        if m in (METHOD_AI, METHOD_AIP, METHOD_PT):
+        if m in (METHOD_AI, METHOD_AIP, METHOD_PT, METHOD_CB):
             ok, why = (ai_available() if m == METHOD_AI else
                        aip_available() if m == METHOD_AIP else
+                       cb_available() if m == METHOD_CB else
                        pt_available())
             if not ok:
                 self.cmb_method.blockSignals(True)
@@ -13352,6 +13455,8 @@ class BuildParentScreen(BaseScreen):
                              if m == METHOD_AI else
                              "AI IMAGE PROCESSING NOT INSTALLED"
                              if m == METHOD_AIP else
+                             "COLOUR BLOB NOT INSTALLED"
+                             if m == METHOD_CB else
                              "PART TRAIN NOT INSTALLED", why)
                 m = METHOD_NORMAL
         if m == METHOD_OCR and not OCR_AVAILABLE:     # OCR
@@ -13361,13 +13466,19 @@ class BuildParentScreen(BaseScreen):
             Message.warn(self, "TEXT READING (OCR) NOT INSTALLED",
                          OCR_WHY)
             m = METHOD_NORMAL
+        if m == METHOD_DD and not DD_AVAILABLE:       # DD
+            self.cmb_method.blockSignals(True)
+            self.cmb_method.setCurrentIndex(0)
+            self.cmb_method.blockSignals(False)
+            Message.warn(self, "DEFECT DETECTION NOT INSTALLED", DD_WHY)
+            m = METHOD_NORMAL
         if m == METHOD_CLS and not CLS_AVAILABLE:     # CLS
             self.cmb_method.blockSignals(True)
             self.cmb_method.setCurrentIndex(0)
             self.cmb_method.blockSignals(False)
             Message.warn(self, "CLASSIFICATION NOT INSTALLED", CLS_WHY)
             m = METHOD_NORMAL
-        if m in (METHOD_OCR, METHOD_CLS) and \
+        if m in (METHOD_OCR, METHOD_CLS, METHOD_DD) and \
                 self.mode == self.MODE_TEMPLATE:
             self.canvas.select_enabled = False      # no template
             self.canvas.clear_rect()
@@ -13376,7 +13487,7 @@ class BuildParentScreen(BaseScreen):
             self.canvas.fit()
         for l, w, kind in self._tune_rows:
             show = (kind == "both" and
-                    m not in (METHOD_OCR, METHOD_CLS)) or \
+                    m not in (METHOD_OCR, METHOD_CLS, METHOD_DD)) or \
                 m in kind.split()                    # OCR
             l.setVisible(show)
             w.setVisible(show)
@@ -13789,6 +13900,56 @@ class BuildParentScreen(BaseScreen):
     def _area_dir(self, name):
         return os.path.dirname(self.child_manager._paths(name)["config"])
 
+    # -- Defect detection --------------------------------------------- # DD
+    def _dd_trained(self):
+        return defect_area is not None and DD_AVAILABLE and \
+            defect_area.is_trained(self._pt_dir())
+
+    def _show_dd(self):
+        self.lbl_dd.setText(
+            DD_WHY if defect_area is None or not DD_AVAILABLE else
+            "Draw and confirm the area first." if self.reg is None else
+            defect_area.summary(self._pt_dir()))
+        self.btn_dd.setEnabled(DD_AVAILABLE and self.reg is not None
+                               and not self.busy)
+
+    def _dd_region(self):
+        """The whole area now (a nested area moved with its object)."""
+        if not (self.inside and self.inside.get("anchor")):
+            return self._pt_region()
+        img = self._ocr_region()
+        w, h = [int(v) for v in self.reg[2:4]]
+        return img if img is not None and img.shape[:2] == (h, w) else None
+
+    def open_defect(self):
+        if self.reg is None or self.busy or not DD_AVAILABLE:
+            return
+        try:
+            from defect_detection.wizard import DefectWizard
+        except Exception as e:                       # noqa: BLE001
+            Message.error(self, "DEFECT DETECTION NOT INSTALLED",
+                          f"{type(e).__name__}: {e}")
+            return
+        if self.current_child_name is None:
+            default = self._free_area_name()
+            name, ok = QInputDialog.getText(
+                self, "Area name", "Defect detection keeps its pictures "
+                f"with the area. Area name (default '{default}'):")
+            if not ok:
+                return
+            self.current_child_name = (name.strip() if name and name.strip()
+                                       else default)
+        adir = self._pt_dir()
+        os.makedirs(adir, exist_ok=True)
+        self.log(f"Defect detection opened for '{self.current_child_name}'")
+        dlg = DefectWizard(self, adir, self._dd_region,
+                           self.current_child_name,
+                           grab_seq=lambda: cam_seq(self.app.camera))
+        dlg.exec()
+        self.log("Defect detection: " + dlg.summary())
+        self.matches = None                 # test again
+        self._update_buttons()
+
     # -- Classification ----------------------------------------------- # CLS
     def _cls_problem(self):
         """Why the area cannot be tested yet, or ''."""
@@ -13886,6 +14047,66 @@ class BuildParentScreen(BaseScreen):
         if not self.current_child_name:
             return None
         return self.child_manager._paths(self.current_child_name)["dir"]
+
+    def _cb_trained(self):
+        d = self._pt_dir()
+        if not d:
+            return False
+        try:
+            from color_blob.infer import is_trained
+            return is_trained(d)
+        except Exception:
+            return False
+
+    def _model_trained(self):
+        """Part Train / Colour blob: the area's own trained model."""
+        return (self._cb_trained() if self._method() == METHOD_CB
+                else self._pt_trained())
+
+    def _show_cb(self):
+        d = self._pt_dir()
+        if self.reg is None:
+            txt = "Draw and confirm the area first."
+        elif not d or not os.path.isdir(os.path.join(d, "color_blob")):
+            txt = ("Not started. Open Colour Blob: take 4-6 shots, "
+                   "mark the blobs, train.")
+        else:
+            try:
+                from color_blob.infer import summary_of
+                txt = summary_of(d)
+            except Exception as e:
+                txt = f"Colour blob data cannot be read ({e})"
+        self.lbl_cb.setText(txt)
+        self.btn_cb_open.setEnabled(self.reg is not None and not self.busy)
+
+    def open_color_blob(self):
+        if self.reg is None or self.busy:
+            return
+        try:
+            from color_blob.window import ColourBlobWindow
+        except Exception as e:
+            Message.error(self, "COLOUR BLOB NOT INSTALLED",
+                          f"{type(e).__name__}: {e}")
+            return
+        if self.current_child_name is None:
+            default = self._free_area_name()
+            name, ok = QInputDialog.getText(
+                self, "Area name", "Colour Blob keeps its pictures "
+                f"with the area. Area name (default '{default}'):")
+            if not ok:
+                return
+            self.current_child_name = (name.strip() if name and
+                                       name.strip() else default)
+        adir = self._pt_dir()
+        os.makedirs(adir, exist_ok=True)
+        self.log(f"Colour Blob opened for '{self.current_child_name}'")
+        dlg = ColourBlobWindow(self, adir, self._pt_region,
+                               self.current_child_name,
+                               grab_seq=lambda: cam_seq(self.app.camera))
+        dlg.exec()
+        self.log("Colour Blob: " + dlg.summary())
+        self.matches = None
+        self._update_buttons()
 
     def _pt_trained(self):
         d = self._pt_dir()
@@ -14414,7 +14635,7 @@ class BuildParentScreen(BaseScreen):
         self.reg = (int(x0), int(y0), int(x1 - x0), int(y1 - y0))
         self._fill_inside(self.inside)
         self.log(f"--- Nested area inside '{outer}' object {obj} ---")
-        if self._method() in (METHOD_OCR, METHOD_CLS):  # no template
+        if self._method() in (METHOD_OCR, METHOD_CLS, METHOD_DD):  # no template
             self._set_status(f"Nested in '{outer}' object {obj}: choose "
                              "how to find it, then open its settings in "
                              "STEP 3")
@@ -14460,7 +14681,9 @@ class BuildParentScreen(BaseScreen):
             (roi_mode and pend) or self.reg is not None)
         ocr = self._method() == METHOD_OCR            # OCR: no template
         cls = self._method() == METHOD_CLS            # CLS: no template
-        pt = self._method() == METHOD_PT or ocr or cls
+        pt = self._method() in (METHOD_PT, METHOD_CB) or ocr or cls
+        dd = self._method() == METHOD_DD              # DD: no template
+        pt = pt or dd
         self.btn_add_tmpl.setEnabled(
             self.reg is not None and not tmpl_mode and not pt)
         self.btn_confirm_tmpl.setEnabled(tmpl_mode and pend)
@@ -14472,7 +14695,8 @@ class BuildParentScreen(BaseScreen):
         can_test = self.reg is not None and (
             not self._cls_problem() if cls else       # CLS
             True if ocr else                          # OCR
-            len(self.template_list) > 0 if not pt else self._pt_trained())
+            self._dd_trained() if dd else             # DD
+            len(self.template_list) > 0 if not pt else self._model_trained())
         self.btn_test.setEnabled(can_test and not self.busy)
         if hasattr(self, "lbl_aip"):
             self._show_aip()
@@ -14491,6 +14715,10 @@ class BuildParentScreen(BaseScreen):
                                         and not tmpl_mode and not pt)
         if hasattr(self, "lbl_pt"):
             self._show_pt()
+        if hasattr(self, "lbl_cb"):
+            self._show_cb()
+        if hasattr(self, "lbl_dd"):                  # DD
+            self._show_dd()
         if hasattr(self, "lbl_cls"):                 # CLS
             self._show_cls()
         if hasattr(self, "lbl_ocr"):                 # OCR
@@ -14760,14 +14988,17 @@ class BuildParentScreen(BaseScreen):
         self._update_buttons()
 
     def test_detect(self):
-        pt = self._method() == METHOD_PT
+        pt = self._method() in (METHOD_PT, METHOD_CB)
         ocr = self._method() == METHOD_OCR            # OCR
         cls = self._method() == METHOD_CLS            # CLS
         if cls and self._cls_problem():
             return
-        if self.busy or self.reg is None or (not (ocr or cls) and (
+        dd = self._method() == METHOD_DD              # DD
+        if dd and not self._dd_trained():
+            return
+        if self.busy or self.reg is None or (not (ocr or cls or dd) and (
                 not self.template_list if not pt else
-                not self._pt_trained())):
+                not self._model_trained())):
             return
         frame = self._frame()
         if frame is None:
@@ -14826,16 +15057,23 @@ class BuildParentScreen(BaseScreen):
                 masters = list(self._cls_masters)
                 cfg["_cut"] = classify_area.cut_of(
                     x, y, w, h, x0, y0, min(fw, x + w), min(fh, y + h))
+            if cfg["method"] == METHOD_DD:              # DD
+                cfg["_dd_dir"] = self._pt_dir()
             matches, output, mask = detect_area(
                 region, self.template_list, cfg, config=None,
                 key=tkey, shots=shots, masters=masters,
-                area_dir=(self._pt_dir() if cfg["method"] == METHOD_PT
+                area_dir=(self._pt_dir() if cfg["method"] in (METHOD_PT,
+                                                              METHOD_CB)
                           else None))
             if getattr(matches, "cls", None):    # CLS: verdict
                 output = classify_area.footer(output, matches.cls)
                 note += "  " + classify_area.short_text(matches.cls) + (
                     "  OK" if matches.cls["ok"] else
                     "  NG: " + "; ".join(matches.cls["why"]))
+            if getattr(matches, "dd", None):     # DD: verdict
+                note += "  " + defect_area.short_text(matches.dd) + (
+                    "  OK" if matches.dd["ok"] else
+                    "  NG: " + "; ".join(matches.dd["why"]))
             if getattr(matches, "ocr", None):    # OCR: text in the message
                 note += "  " + ocr_area.short_text(matches.ocr) + (
                     "  OK" if matches.ocr["ok"] else
@@ -14857,13 +15095,19 @@ class BuildParentScreen(BaseScreen):
                                      m["bottom_right"][1] + y0 - y)
             mname = {METHOD_AI: "AI", METHOD_AIP: "AI trained",
                      METHOD_PT: "Part Train", METHOD_OCR: "OCR",
-                     METHOD_CLS: "Classification"}.get(
+                     METHOD_DD: "Defect detection",
+                     METHOD_CLS: "Classification",
+                     METHOD_CB: "Colour blob"}.get(
                 cfg["method"], "Normal")
             note += f"  [{mname} {1000 * (time.time() - t0):.0f} ms]"
             self._last_frame_for_save = frame
             msg = f"Detected: {len(matches)}{note}"
+            ttl = f"TEST — {len(matches)} match(es)"
+            if getattr(matches, "dd", None):     # DD
+                msg = f"Checked:{note}"
+                ttl = "TEST — " + ("OK" if matches.dd["ok"] else "NG")
             res = np.vstack([banner(output.shape[1],
-                                    f"TEST — {len(matches)} match(es)",
+                                    ttl,
                                     None, height=40), output])
         except RuntimeError as e:
             matches, res, msg = None, None, f"Not tested: {e}"
@@ -14903,13 +15147,20 @@ class BuildParentScreen(BaseScreen):
         self._update_buttons()
 
     def save_child(self):
+        if self._method() == METHOD_CB and not self._cb_trained():
+            Message.warn(self, "Colour Blob is not trained yet",
+                         "Open Colour Blob, mark the blobs in the "
+                         "shots and train, then Test Detect and Save "
+                         "Area.")
+            return
         if self._method() == METHOD_PT and not self._pt_trained():
             Message.warn(self, "Part Train is not trained yet",
                          "Open Part Train, make the training pictures and "
                          "train the model, then Test Detect and Save Area.")
             return
-        pt = self._method() in (METHOD_PT, METHOD_OCR,  # no template
+        pt = self._method() in (METHOD_PT, METHOD_CB, METHOD_OCR,  # no templ.
                                 METHOD_CLS)
+        pt = pt or self._method() == METHOD_DD       # DD: no template
         if self.reg is None or self.matches is None or (
                 not self.template_list and not pt):
             Message.warn(self, "Not ready",

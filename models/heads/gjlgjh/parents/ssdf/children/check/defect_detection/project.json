@@ -1,0 +1,30 @@
+{
+  "kind": "efficientad",
+  "level": 1,
+  "device": "auto",
+  "align": true,
+  "max_shift": 10.0,
+  "max_turn": 6.0,
+  "variations": 10,
+  "k": 3.0,
+  "conv3": false,
+  "steps": 0,
+  "img": 0,
+  "where": "kaggle",
+  "extra": false,
+  "kaggle": {
+    "user": "vvdnakr",
+    "machine": "t4",
+    "relay": true
+  },
+  "aug": {
+    "light": 10.0,
+    "shift": 2.0,
+    "turn": 2.0,
+    "blur": 1.0,
+    "noise": 1.0
+  },
+  "active": null,
+  "limit": null,
+  "keep_ng": true
+}

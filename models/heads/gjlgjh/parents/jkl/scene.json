@@ -1,0 +1,21 @@
+{
+  "image_scale": 0.5,
+  "relation": {
+    "enabled": true,
+    "limit": 8.0,
+    "ref": {
+      "point": [
+        [
+          71.5,
+          55.0
+        ]
+      ],
+      "panel": [
+        [
+          68.5,
+          154.5
+        ]
+      ]
+    }
+  }
+}

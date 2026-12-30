@@ -870,25 +870,60 @@ def pair_shifted(master, cur, tol):
     return pairs, (float(sh[0]), float(sh[1]))
 
 
+# How far a part may be turned (degrees) before the relation check calls it
+# NG.  Only used with 3+ objects: with 2, a turn looks like a sideways shift.
+try:
+    REL_MAX_ANGLE = abs(float(os.environ.get("REL_MAX_ANGLE", "3")))
+except ValueError:
+    REL_MAX_ANGLE = 3.0
+
+
+def _group_angle(P, Q):
+    """Turn (radians) of the points Q against P, limited to REL_MAX_ANGLE.
+    The angle that explains most pairs wins, so one shifted object does not
+    turn the group."""
+    n = len(P)
+    lim = np.radians(REL_MAX_ANGLE)
+    if n < 3 or lim <= 0:
+        return 0.0
+    i, j = np.triu_indices(n, 1)
+    a, b = P[j] - P[i], Q[j] - Q[i]
+    ln = np.hypot(a[:, 0], a[:, 1])
+    ang = np.arctan2(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0],
+                     (a * b).sum(axis=1))
+    far = np.argsort(-ln)[:200]              # long pairs tell it best
+    cand = np.unique(np.concatenate([[0.0], np.clip(ang[far], -lim, lim)]))
+    c, s = np.cos(cand)[:, None], np.sin(cand)[:, None]
+    ex = c * a[:, 0] - s * a[:, 1] - b[:, 0]
+    ey = s * a[:, 0] + c * a[:, 1] - b[:, 1]
+    return float(cand[int(np.argmin(np.hypot(ex, ey).sum(axis=1)))])
+
+
 def _blame(points_ref, points_cur, limit, skip=None):
-    """Compare every distance between two objects with its reference.
-    Returns (worst error per object, set of objects that are out, pairs
-    checked, worst error).  skip(i, j) -> True leaves that pair out."""
+    """Compare the place (X and Y) of every object to every other one with
+    the reference.  A common shift and a small common turn are allowed.
+    Returns (error per object against the good ones, set of objects that are
+    out, pairs checked, worst error, [offset (dx, dy) per object],
+    [expected place per object]).  skip(i, j) -> True: pair left out."""
     n = len(points_ref)
-    err = np.zeros((n, n))
-    used = np.zeros((n, n), bool)
-    for i in range(n):
-        for j in range(i + 1, n):
-            if skip is not None and skip(i, j):
-                continue
-            dr = np.hypot(points_ref[i][0] - points_ref[j][0],
-                          points_ref[i][1] - points_ref[j][1])
-            dc = np.hypot(points_cur[i][0] - points_cur[j][0],
-                          points_cur[i][1] - points_cur[j][1])
-            err[i, j] = err[j, i] = abs(dc - dr)
-            used[i, j] = used[j, i] = True
-    worst = [float(err[i][used[i]].max()) if used[i].any() else 0.0
-             for i in range(n)]
+    if n == 0:
+        return [], set(), 0, 0.0, [], []
+    P = np.asarray(points_ref, float).reshape(-1, 2)
+    Q = np.asarray(points_cur, float).reshape(-1, 2)
+    t = _group_angle(P, Q)
+    mid = P.mean(axis=0)
+    R = np.array([[np.cos(t), -np.sin(t)], [np.sin(t), np.cos(t)]])
+    T = (P - mid) @ R.T + mid                # reference, turned as the part
+    off = Q - T
+    err = np.hypot(off[:, None, 0] - off[None, :, 0],
+                   off[:, None, 1] - off[None, :, 1])
+    used = ~np.eye(n, dtype=bool)
+    if skip is not None:
+        for i in range(n):
+            for j in range(i + 1, n):
+                if skip(i, j):
+                    used[i, j] = used[j, i] = False
+    err = np.where(used, err, 0.0)
     bad = (err > float(limit)) & used
     out, alive = set(), set(range(n))
     while True:                              # the object in the most wrong
@@ -898,9 +933,8 @@ def _blame(points_ref, points_cur, limit, skip=None):
             break
         tied = [i for i in alive if cnt[i] == top]
         if top == 1 and len(tied) == 2 and bad[tied[0], tied[1]]:
-            # one wrong pair between two objects: the one that is further
-            # off to ALL the others is the wrong one; if that does not
-            # tell them apart, both are marked
+            # one wrong pair: the one further off to ALL others is wrong;
+            # if that does not tell them apart, both are marked
             tot = [float(err[q][list(alive)].sum()) for q in tied]
             if max(tot) > 1.5 * min(tot) + 1e-6:
                 i = tied[int(np.argmax(tot))]
@@ -913,14 +947,24 @@ def _blame(points_ref, points_cur, limit, skip=None):
         i = max(tied, key=lambda q: float(err[q][list(alive)].sum()))
         out.add(i)
         alive.discard(i)
-    return worst, out, int(used.sum() // 2), float(err[used].max()
-                                                   if used.any() else 0.0)
+    worst, offs, want = [], [], []
+    for i in range(n):
+        near = [j for j in range(n) if bad[i, j]] if i in out else \
+            [j for j in alive if used[i, j]] or \
+            [j for j in range(n) if used[i, j]]
+        worst.append(float(err[i][near].max()) if near else 0.0)
+        grp = sorted(alive) or [j for j in range(n) if j != i] or [i]
+        sh = np.median(off[grp], axis=0)
+        offs.append((float(off[i][0] - sh[0]), float(off[i][1] - sh[1])))
+        want.append((float(T[i][0] + sh[0]), float(T[i][1] + sh[1])))
+    return worst, out, int(used.sum() // 2), float(
+        err[used].max() if used.any() else 0.0), offs, want
 
 
 def analyze_relation(master_matches, matches, limit):
     """Like analyze_pins, but the objects are judged against each other:
-    every distance between two objects must be within `limit` px of the
-    master distance.  A common shift of all objects is allowed.
+    the place (X and Y) of every object to every other one must be within
+    `limit` px of the master.  A common shift (and small turn) is allowed.
     Returns (ok, pins, summary) - pins/summary as analyze_pins gives them;
     pin 'dist' = its worst distance error, 'dx','dy' = offset after the
     common shift is taken out, summary['shift'] = the common shift."""
@@ -941,8 +985,17 @@ def analyze_relation(master_matches, matches, limit):
         d[d == 0] = np.inf
         tol = max(1.5 * limit, min(tol, 0.5 * float(d.min())))
     pairs, shift = pair_shifted(master, cur, tol)
+    # objects further away than that: still pair them (nearest first), so a
+    # big shift is shown with its px and not as "missing"
+    left = [j for j in range(len(cur)) if j not in pairs]
+    far = sorted((np.hypot(master[i][0] + shift[0] - cur[j][0],
+                           master[i][1] + shift[1] - cur[j][1]), i, j)
+                 for i, q in enumerate(pairs) if q is None for j in left)
+    for _d, i, j in far:
+        if pairs[i] is None and j not in pairs:
+            pairs[i] = j
     idx = [i for i, j in enumerate(pairs) if j is not None]
-    worst, out, npairs, max_err = _blame(
+    worst, out, npairs, max_err, offs, want = _blame(
         [master[i] for i in idx], [cur[pairs[i]] for i in idx], limit)
     pins = []
     for i, mc in enumerate(master):
@@ -954,9 +1007,11 @@ def analyze_relation(master_matches, matches, limit):
             continue
         k = idx.index(i)
         cc = cur[j]
-        pins.append({"master": mc, "current": cc, "dist": worst[k],
-                     "dx": cc[0] - mc[0] - shift[0],
-                     "dy": cc[1] - mc[1] - shift[1],
+        own = float(np.hypot(*offs[k]))      # its own shift
+        pins.append({"master": mc, "current": cc,
+                     "dist": worst[k] if k in out else min(own, worst[k]),
+                     "dx": offs[k][0], "dy": offs[k][1],
+                     "expect": want[k],
                      "paired": True, "in_range": k not in out})
     n_in = sum(1 for p in pins if p["in_range"])
     return n_in == len(pins), pins, {
@@ -1003,6 +1058,9 @@ def relation_reference(found):
     for name, r in found.items():
         if r.get("skipped"):
             raise RuntimeError(f"area '{name}': {r['skipped']}")
+        if not r.get("ok", True):        # a bad part must not be the master
+            raise RuntimeError(f"area '{name}' is NG - the reference needs "
+                               "a good part")
         pts = []
         n = max(len(r.get("pins") or []), 1)
         for k in range(1, n + 1):
@@ -1026,8 +1084,13 @@ def scene_relation(found, ref, limit):
         if r.get("skipped"):
             continue
         pts = ref.get(name)
-        if not pts:
+        if not pts or len(pts) != max(1, len(r.get("pins") or [])):
             no_ref.append(name)
+            if r.get("pins") or r.get("matches"):   # not checked = not OK
+                r["ok"] = False
+                r["scene_rel"] = " no reference"
+                r["reason"] = ("no reference between areas - press Set "
+                               "Reference")
             continue
         pins = r.get("pins") or []
         for k, rp in enumerate(pts, 1):
@@ -1043,7 +1106,7 @@ def scene_relation(found, ref, limit):
             "areas": sorted({it[0] for it in items})}
     if len(summ["areas"]) < 2:
         return summ
-    worst, out, npairs, max_err = _blame(
+    worst, out, npairs, max_err, _o, _w = _blame(
         [it[2] for it in items], [it[3] for it in items], limit,
         skip=lambda i, j: items[i][0] == items[j][0])
     summ.update(pairs=npairs, max_err=max_err,
@@ -1053,6 +1116,8 @@ def scene_relation(found, ref, limit):
         r = found[name]
         r["ok"] = False
         r["scene_rel"] = (r.get("scene_rel", "") + f" #{k}:{e:.0f}px").strip()
+        r["reason"] = "moved against the other areas: " + r["scene_rel"]
+        r["scene_rel_px"] = max(e, r.get("scene_rel_px", 0.0))
     return summ
 
 
@@ -1288,6 +1353,8 @@ def run_areas(frame, children_data, dist_thr, analyze_pins, only=None,
                                                  rel_thr)
             rsumm["limit"] = rel_thr
             if mode == POS_RELATION:
+                if len(cfg["matches"]) == 1:   # nothing to compare with
+                    res["alone"] = (ok, pins, summ)
                 ok, pins, summ = rok, rpins, rsumm
             else:                      # both: fixed place AND relation
                 for p, rp in zip(pins, rpins):

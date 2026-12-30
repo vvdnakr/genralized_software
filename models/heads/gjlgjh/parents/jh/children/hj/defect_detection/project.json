@@ -1,0 +1,23 @@
+{
+  "kind": "patchcore",
+  "level": 1,
+  "device": "cpu",
+  "align": true,
+  "max_shift": 10.0,
+  "max_turn": 6.0,
+  "variations": 8,
+  "k": 3.0,
+  "conv3": false,
+  "steps": 0,
+  "img": 0,
+  "aug": {
+    "light": 10.0,
+    "shift": 2.0,
+    "turn": 2.0,
+    "blur": 1.0,
+    "noise": 1.0
+  },
+  "active": "20261225_191400_patchcore_L1",
+  "limit": 1.562654111623764,
+  "keep_ng": true
+}

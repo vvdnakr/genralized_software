@@ -81,6 +81,8 @@ ACTION_HELP = {
     "shot": "Teaches the AI one more good picture of the object.",
     "limit": "Use only when ALL objects were found but are a little out of "
              "place. A bigger number lets more out-of-place parts pass."}
+TECHNIQUE_LABEL.update({"defect_detection": "Defect detection"})
+SIMPLE_TECH.update({"defect_detection": "Defect check (trained on good parts)"})
 MIN_TEMPLATE_PX = 8
 # Colour blob (apply_color_blob_patch.py): judged by colour + area
 TECHNIQUE_LABEL.setdefault("color_blob", "Colour blob (area)")
@@ -197,6 +199,8 @@ def recovery_actions(cfg, area_dir):
     method = (cfg or {}).get("method", METHOD_NORMAL)
     if method == "part_train":
         return []        # improved by training again, not templates
+    if method == "defect_detection":
+        return []        # improved in its window (Recent NG -> train again)
     if method == METHOD_AIP:
         return ["master", "template"]          # master = recommended
     if method == "color_blob":
@@ -450,6 +454,12 @@ def diagnose(diag, scene_limit=None):
             + "; ".join(ptr["text"]) + ".  If the part is good, check "
             "the rule (scene step 3, 'OK / NG rule') or train the "
             "model with more pictures of these parts."))
+        return out
+    if "no reference" in str(d.get("scene_rel") or ""):
+        out.update(kind="other", text=(
+            "The check between the areas has no reference for this area.  "
+            "Open the scene, put a good part in place and press Set "
+            "Reference."))
         return out
     if d.get("scene_rel"):
         nums = [float(x) for x in re.findall(r":(\d+(?:\.\d+)?)px",

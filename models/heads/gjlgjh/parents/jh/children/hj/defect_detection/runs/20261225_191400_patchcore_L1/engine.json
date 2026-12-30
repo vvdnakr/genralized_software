@@ -1,0 +1,16 @@
+{
+  "kind": "patchcore",
+  "level": 1,
+  "cfg": {
+    "backbone": "resnet18",
+    "img": 256,
+    "memory": 2000
+  },
+  "threshold": 1.2402016758918764,
+  "params": {
+    "place": true,
+    "conv3": false,
+    "steps": 0,
+    "img": 0
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "allowed": 10.0,
+  "variants": [
+    "pt",
+    "onnx",
+    "onnx_int8",
+    "ov",
+    "ov_int8"
+  ]
+}

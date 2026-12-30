@@ -335,6 +335,20 @@ def area_values(res):
             "qr": str(res.get("qr") or "")}
 
 
+_area_values_before_dd = area_values
+
+
+def area_values(res):                                              # DD
+    """+ <area>.defect (score in % of the limit, 100 = at the limit) and
+    <area>.defects (number of defect places)"""
+    v = _area_values_before_dd(res)
+    dd = (res or {}).get("dd")
+    dd = dd if isinstance(dd, dict) else {}
+    v["defect"] = float(dd.get("percent") or 0.0)
+    v["defects"] = int(dd.get("defects") or 0)
+    return v
+
+
 class _Parts(dict):
     """parts.<name> -> count, 0 for a part that was not found."""
     def get_value(self, name):
@@ -406,6 +420,9 @@ _OK_NODES = (ast.Expression, ast.BoolOp, ast.And, ast.Or, ast.UnaryOp,
 AREA_FIELDS = ("ok", "found", "dist", "score", "skipped", "parts", "blobs",
                "qr", "text", "conf", "lines", "chars", "date",  # OCR
                "label", "sim", "ngsim")  # CLS
+
+
+AREA_FIELDS += ("defect", "defects")                         # DD
 
 
 class RuleError(Exception):

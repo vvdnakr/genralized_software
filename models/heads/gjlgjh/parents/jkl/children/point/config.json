@@ -1,0 +1,61 @@
+{
+  "reg": [
+    36,
+    23,
+    134,
+    87
+  ],
+  "temp_reg": [
+    [
+      41,
+      22,
+      20,
+      19
+    ]
+  ],
+  "threshold": 0.8,
+  "scale_range": [
+    0.8,
+    1.5
+  ],
+  "scale_steps": 20,
+  "max_matches": 20,
+  "matches": [
+    {
+      "score": 0.9895746111869812,
+      "scale": 1.0578947368421052,
+      "top_left": [
+        20,
+        25
+      ],
+      "bottom_right": [
+        41,
+        45
+      ],
+      "center": [
+        30,
+        35
+      ]
+    }
+  ],
+  "method": "normal",
+  "ai_mode": "auto",
+  "ai_score": 0.5,
+  "ai_max_angle": 180.0,
+  "ai_speed": "balanced",
+  "ai_params": {},
+  "aip_score": 0.4,
+  "aip_expect": 0,
+  "aip_max_templates": 4,
+  "aip_augment": 16,
+  "aip_variation": 1.0,
+  "aip_seed": 0,
+  "aip_harvest": true,
+  "cls": null,
+  "ocr": null,
+  "pin_limit": 10.0,
+  "obj_scores": null,
+  "pt_rule": null,
+  "position_check": "relation",
+  "relation_limit": 8.0
+}

@@ -1,0 +1,69 @@
+{
+  "reg": [
+    798,
+    394,
+    112,
+    99
+  ],
+  "temp_reg": [
+    [
+      36,
+      44,
+      27,
+      17
+    ]
+  ],
+  "threshold": 0.8,
+  "scale_range": [
+    0.8,
+    1.5
+  ],
+  "scale_steps": 20,
+  "max_matches": 1,
+  "matches": [
+    {
+      "score": 0.9742397665977478,
+      "scale": 0.9842105263157895,
+      "top_left": [
+        36,
+        43
+      ],
+      "bottom_right": [
+        62,
+        59
+      ],
+      "center": [
+        49,
+        51
+      ]
+    }
+  ],
+  "method": "normal",
+  "ai_mode": "auto",
+  "ai_score": 0.5,
+  "ai_max_angle": 180.0,
+  "ai_speed": "balanced",
+  "ai_params": {},
+  "aip_score": 0.4,
+  "aip_expect": 0,
+  "aip_max_templates": 4,
+  "aip_augment": 16,
+  "aip_variation": 1.0,
+  "aip_seed": 0,
+  "aip_harvest": true,
+  "cls": null,
+  "ocr": null,
+  "inside": {
+    "area": "card",
+    "object": 1,
+    "anchor": [
+      854.0,
+      443.0
+    ]
+  },
+  "pin_limit": 20.0,
+  "obj_scores": null,
+  "pt_rule": null,
+  "position_check": "fixed",
+  "relation_limit": 8.0
+}

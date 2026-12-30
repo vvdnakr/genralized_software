@@ -1,0 +1,13 @@
+# Render.com: New -> Blueprint -> choose the repository with these files
+services:
+  - type: web
+    name: vision-relay
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /healthz
+    envVars:
+      - key: RELAY_KEY
+        generateValue: true      # copy it: service -> Environment
+      - key: PORT
+        value: 8080
